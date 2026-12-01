@@ -319,9 +319,13 @@ export function useRecentConversations(refreshKey: string): RecentConversationsS
   // 同一时刻只保留一个在途请求：重命名/删除时先广播再手动刷新，
   // 两路调用会共用这次请求，避免为了刷新列表多打一次接口。
   const inFlight = useRef<Promise<void> | null>(null);
+  const dirty = useRef(false);
+  const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   const refresh = useCallback((): Promise<void> => {
     if (inFlight.current) {
+      // 通知可能代表一次刚发生的写入；当前请求结束后必须再取一次。
+      dirty.current = true;
       return inFlight.current;
     }
     // 用序号守卫丢弃过期响应：路由快速切换时旧响应不能覆盖新响应。
@@ -354,11 +358,16 @@ export function useRecentConversations(refreshKey: string): RecentConversationsS
           setLoading(false);
         }
         inFlight.current = null;
+        if (dirty.current) {
+          dirty.current = false;
+          void refreshRef.current();
+        }
       }
     })();
     inFlight.current = task;
     return task;
   }, []);
+  refreshRef.current = refresh;
 
   useEffect(() => {
     void refresh();

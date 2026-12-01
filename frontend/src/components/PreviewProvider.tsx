@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
@@ -85,6 +86,35 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
     setPanelWidth(null);
   }, []);
 
+  const handleKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        resetWidth();
+        return;
+      }
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+        return;
+      }
+      event.preventDefault();
+      const container = containerRef.current;
+      if (!container) {
+        return;
+      }
+      const rect = container.getBoundingClientRect();
+      const max = Math.max(MIN_PANEL, rect.width - MIN_MAIN);
+      const current = panelWidth ?? Math.min(720, rect.width * 0.46);
+      const delta = event.key === "ArrowLeft" ? 32 : -32;
+      setPanelWidth(Math.min(Math.max(current + delta, MIN_PANEL), max));
+    },
+    [panelWidth, resetWidth],
+  );
+
+  const containerWidth = containerRef.current?.getBoundingClientRect().width || 1080;
+  const maxPanelWidth = Math.max(MIN_PANEL, containerWidth - MIN_MAIN);
+  const currentPanelWidth =
+    panelWidth ?? Math.round(Math.min(720, containerWidth * 0.46));
+
   const layoutStyle = {
     "--preview-width": panelWidth === null ? "min(720px, 46%)" : `${panelWidth}px`,
   } as CSSProperties;
@@ -98,14 +128,19 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖动调整原文与对话的宽度，双击恢复默认"
-            title="拖动调整宽度，双击恢复默认"
+            aria-label="拖动或使用左右方向键调整宽度，Home/End 或双击恢复默认"
+            title="拖动或左右方向键调宽，Home/End 或双击恢复默认"
+            aria-valuemin={MIN_PANEL}
+            aria-valuemax={maxPanelWidth}
+            aria-valuenow={currentPanelWidth}
+            tabIndex={0}
+            onKeyDown={handleKeyDown}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={stopDragging}
             onPointerCancel={stopDragging}
             onDoubleClick={resetWidth}
-            className="group hidden w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center rounded-full transition hover:bg-accent/10 md:flex"
+            className="group hidden w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center rounded-full transition hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:flex"
           >
             <span className="h-10 w-1 rounded-full bg-ink-line transition group-hover:bg-accent/60" />
           </div>

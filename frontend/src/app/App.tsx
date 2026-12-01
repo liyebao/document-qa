@@ -4,6 +4,7 @@ import { CollectionsPage } from "../pages/CollectionsPage";
 import { CollectionPage } from "../pages/CollectionPage";
 import { ConversationPage } from "../pages/ConversationPage";
 import { SettingsPage } from "../pages/SettingsPage";
+import { TrashPage } from "../pages/TrashPage";
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
           <Route path="/conversations/:conversationId" element={<ConversationPage />} />
           <Route path="/settings" element={<Navigate to="/settings/models" replace />} />
           <Route path="/settings/models" element={<SettingsPage />} />
+          <Route path="/trash" element={<TrashPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

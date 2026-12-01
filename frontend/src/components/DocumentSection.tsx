@@ -39,12 +39,17 @@ export function DocumentSection({
 
   return (
     <section className="surface p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
         <div>
-          <h2 className="text-lg font-semibold text-ink">文件</h2>
-          <p className="mt-1 text-sm text-ink-mute">导入资料并查看处理状态</p>
+          <p className="eyebrow">Source files</p>
+          <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
+            资料文件
+            <span className="font-mono text-xs font-medium tracking-normal text-ink-mute">
+              {documents.length}
+            </span>
+          </h2>
         </div>
-        <label className="btn-primary min-h-11 cursor-pointer px-3 text-xs">
+        <label className="btn-primary h-9 cursor-pointer px-3 text-xs">
           {uploading ? "上传中…" : "＋ 添加文件"}
           <input
             type="file"
@@ -57,7 +62,7 @@ export function DocumentSection({
         </label>
       </div>
 
-      <p className="mt-3 text-xs leading-5 text-ink-mute">
+      <p className="mt-2 text-xs leading-5 text-ink-mute">
         支持 PDF、Word（DOCX/DOC）、PowerPoint（PPTX/PPT）、Excel（XLSX/XLS/CSV）、
         Markdown、TXT、HTML、EPUB 与图片（无 OCR，仅记录尺寸等信息），单份不超过 100
         MB；内容重复的文件会被拒绝。
@@ -70,39 +75,57 @@ export function DocumentSection({
       />
 
       {documents.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-ink-line bg-paper/70 px-5 py-12 text-center">
+        <div className="mt-5 rounded-xl border border-dashed border-ink-line bg-paper/60 px-5 py-12 text-center">
           <div
-            className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-paper-card text-lg font-bold text-accent shadow-sm"
+            className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-accent/15 bg-accent-wash text-accent"
             aria-hidden="true"
           >
-            ＋
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M12 16V4M7 9l5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />
+            </svg>
           </div>
-          <p className="mt-3 text-sm font-semibold text-ink">还没有资料</p>
-          <p className="mt-2 text-sm text-ink-soft">
-            还没有文件。上传后系统会解析、切片并建立检索索引。
+          <p className="mt-4 text-sm font-semibold text-ink">把第一份资料放进来</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-ink-soft">
+            上传后系统会自动解析、切片并建立检索索引。
           </p>
         </div>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-3 space-y-2">
           {documents.map((document) => (
             <li
               key={document.id}
-              className="group flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-ink-line p-4 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
+              className="group flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg border border-ink-line bg-paper/30 p-3.5 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
             >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink">
-                  {document.filename}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-mute">
-                  <FileStatus
-                    status={document.status}
-                    failureReason={document.failure_reason}
-                  />
-                  <span>版本 {document.version}</span>
-                  {!document.is_enabled && <span>已停用</span>}
-                  {document.status === "failed" && document.failure_reason && (
-                    <span className="text-vermilion">{document.failure_reason}</span>
-                  )}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-ink-line bg-paper font-mono text-[0.625rem] font-bold uppercase text-accent"
+                  aria-hidden="true"
+                >
+                  {document.format}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-ink">
+                    {document.filename}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-mute">
+                    <FileStatus
+                      status={document.status}
+                      failureReason={document.failure_reason}
+                    />
+                    <span>版本 {document.version}</span>
+                    {!document.is_enabled && <span>已停用</span>}
+                    {document.status === "failed" && document.failure_reason && (
+                      <span className="text-vermilion">{document.failure_reason}</span>
+                    )}
+                  </div>
                 </div>
               </div>
 

@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentFileUrl, documentRenderUrl } from "../api/documents";
+import { useFocusTrap } from "../app/useFocusTrap";
 import type { PreviewRequest } from "../lib/previewContext";
 
-// 浏览器能原生渲染的格式：直接内嵌原文件，所见即原文件。
-const NATIVE_PREVIEW = new Set(["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+// 浏览器能直接显示的格式：PDF 交给内置阅读器，图片用 <img>，都不经过服务端排版。
+const PDF_FORMATS = new Set(["pdf"]);
+// PPT 的版式、图片、动画只有原文件才保留；浏览器无法原样渲染，默认交给本地软件。
+const PPT_FORMATS = new Set(["pptx", "ppt"]);
+const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"]);
+// 与后端 rendering.py 的 _RENDERERS 保持一致；多出来的格式会走「下载查看」。
+const RENDER_FORMATS = new Set([
+  "docx",
+  "xlsx",
+  "pptx",
+  "md",
+  "markdown",
+  "txt",
+  "csv",
+  "epub",
+  "html",
+  "htm",
+]);
 
 /** 按句末标点切分，用短句做种子更容易在段落里命中。 */
 function seedPhrases(text: string): string[] {
@@ -41,6 +58,10 @@ function highlightInFrame(frame: HTMLIFrameElement, needle: string): boolean {
   if (!doc || !doc.body) {
     return false;
   }
+  // 同一个 iframe 再次定位时先还原旧 mark，避免叠加嵌套或保留上一处高亮。
+  for (const mark of doc.querySelectorAll("mark.__hit")) {
+    mark.replaceWith(...mark.childNodes);
+  }
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) {
@@ -77,17 +98,69 @@ interface Props {
 
 export function DocumentPreviewPanel({ request, onClose }: Props) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const [located, setLocated] = useState(true);
+  const [showParsed, setShowParsed] = useState(false);
+  const [isMobile, setIsMobile] = useState(
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 767px)").matches,
+  );
+  const previewOpen = request !== null;
 
-  const native = request ? NATIVE_PREVIEW.has(request.format) : false;
-  const src = request
-    ? native
-      ? documentFileUrl(request.documentId, request.page ?? null)
-      : documentRenderUrl(request.documentId)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useFocusTrap(panelRef, previewOpen && isMobile);
+
+  useEffect(() => {
+    if (previewOpen && isMobile) {
+      panelRef.current?.focus();
+    }
+  }, [previewOpen, isMobile]);
+
+  const format = request?.format ?? "";
+  const isImage = IMAGE_FORMATS.has(format);
+  const isPdf = PDF_FORMATS.has(format);
+  const isPpt = PPT_FORMATS.has(format);
+  const isRendered = RENDER_FORMATS.has(format);
+  const unsupported = Boolean(request) && !isImage && !isPdf && !isRendered;
+  const originalView = isPpt && !showParsed;
+  // PDF/图片/原文件视图不经过服务端排版，脚本进不去，只能靠 #page 或底部片段核对。
+  const canHighlight = isRendered && !originalView;
+
+  const fileUrl = request
+    ? documentFileUrl(request.documentId, request.page ?? null)
+    : "";
+  const src = !request
+    ? ""
+    : isImage || isPdf || originalView
+      ? fileUrl
+      : isRendered
+        ? documentRenderUrl(request.documentId)
+        : fileUrl;
+
+  const frameKey = request
+    ? [
+        src,
+        request.documentId,
+        request.chunkId,
+        request.highlightText,
+        request.page,
+      ].join("|")
     : "";
 
   useEffect(() => {
     setLocated(true);
+    setShowParsed(false);
   }, [request]);
 
   useEffect(() => {
@@ -108,8 +181,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
     if (!frame || !request) {
       return;
     }
-    // PDF 与图片由浏览器阅读器渲染，脚本无法进入，只能靠 #page 定位。
-    if (native || !request.highlightText) {
+    if (!canHighlight || !request.highlightText) {
       return;
     }
     try {
@@ -118,7 +190,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
       // 跨源或文档结构异常时放弃高亮，不影响阅读原文。
       setLocated(false);
     }
-  }, [native, request]);
+  }, [canHighlight, request]);
 
   if (!request) {
     return null;
@@ -127,15 +199,19 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
   return (
     <>
       {/* 窄屏没有并排空间，退化成全屏浮层；md 以上面板直接参与布局，不再遮挡对话。 */}
-      <button
-        type="button"
-        aria-label="关闭预览"
-        onClick={onClose}
-        className="fixed inset-0 z-40 cursor-default bg-ink/25 md:hidden"
-      />
+      {isMobile ? (
+        <button
+          type="button"
+          aria-label="关闭预览"
+          onClick={onClose}
+          className="fixed inset-0 z-40 cursor-default bg-ink/25 md:hidden"
+        />
+      ) : null}
       <aside
+        ref={panelRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={isMobile ? true : undefined}
+        tabIndex={isMobile ? -1 : undefined}
         aria-label={`${request.filename} 预览`}
         // 宽度由 PreviewProvider 的 --preview-width 控制（分隔条可拖），
         // 再叠 min/max 兜底，防止拖到任意一边看不见。
@@ -155,8 +231,17 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
             rel="noreferrer"
             className="shrink-0 text-xs font-medium text-accent transition hover:text-accent-dark"
           >
-            新窗口 ↗
+            {unsupported || originalView ? "下载原文件" : "新窗口"} ↗
           </a>
+          {isPpt && showParsed ? (
+            <button
+              type="button"
+              onClick={() => setShowParsed(false)}
+              className="shrink-0 text-xs font-medium text-ink-mute transition hover:text-accent"
+            >
+              原文件
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onClose}
@@ -167,20 +252,73 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
         </header>
 
         <div className="min-h-0 flex-1 overflow-hidden bg-paper">
-          <iframe
-            key={src}
-            ref={frameRef}
-            src={src}
-            title={`${request.filename} 预览`}
-            onLoad={handleLoad}
-            // 不加 allow-scripts：上传的 HTML 里即使带脚本也不会执行；
-            // 保留 allow-same-origin 让父页面能读取内容做引用高亮。
-            sandbox="allow-same-origin"
-            className="h-full w-full border-0 bg-white"
-          />
+          {originalView ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-sm font-semibold text-ink">PowerPoint 原文件</p>
+              <p className="max-w-sm text-xs leading-6 text-ink-mute">
+                浏览器无法原样显示 PPT 的版式、图片和动画。下载后用本机 PowerPoint / WPS
+                打开即可看到原文件；需要快速核对引用时也可以切换到文字版。
+              </p>
+              <a
+                href={fileUrl}
+                className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-dark"
+              >
+                打开原文件 ↓
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowParsed(true)}
+                className="rounded-lg px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent-wash"
+              >
+                查看文字版
+              </button>
+            </div>
+          ) : unsupported ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-sm font-semibold text-ink">该格式暂不支持在线预览</p>
+              <p className="max-w-sm text-xs leading-6 text-ink-mute">
+                当前格式：{format || "未知"}
+                。可以下载原文件后用本地程序打开，或在资料集中重新上传为
+                PDF、Word、PPT、Excel、Markdown 或文本。
+              </p>
+              <a
+                href={fileUrl}
+                className="rounded-lg border border-ink-line bg-white px-3 py-2 text-xs font-medium text-accent transition hover:border-accent"
+              >
+                下载原文件
+              </a>
+            </div>
+          ) : isImage ? (
+            <img
+              src={src}
+              alt={request.filename}
+              className="h-full w-full object-contain"
+              onError={() => setLocated(false)}
+            />
+          ) : isPdf ? (
+            // PDF 由浏览器内置阅读器渲染：沙箱 iframe 会禁用它，所以不加 sandbox。
+            <iframe
+              key={frameKey}
+              src={src}
+              title={`${request.filename} 预览`}
+              className="h-full w-full border-0 bg-white"
+            />
+          ) : (
+            <iframe
+              key={frameKey}
+              ref={frameRef}
+              src={src}
+              title={`${request.filename} 预览`}
+              onLoad={handleLoad}
+              // 不加 allow-scripts：上传的 HTML 里即使带脚本也不会执行；
+              // 保留 allow-same-origin 让父页面能读取内容做引用高亮。
+              sandbox="allow-same-origin"
+              className="h-full w-full border-0 bg-white"
+            />
+          )}
         </div>
 
-        {native && request.highlightText ? (
+        {!unsupported && request.highlightText ? (
           <footer className="shrink-0 border-t border-ink-line bg-paper px-4 py-3">
             <p className="text-xs font-semibold text-ink-mute">
               引用片段 · {request.location}

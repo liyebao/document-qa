@@ -1,32 +1,16 @@
 import type { RetrievalTraceData } from "../api/types";
+import { traceSummary } from "../lib/retrievalTrace";
 
-/** 回答上方折叠展示的检索过程：实际查了什么、看了哪些资料的哪一段。 */
-export function RetrievalTrace({ trace }: { trace: RetrievalTraceData }) {
+/** 检索过程的正文：实际查了什么、看了哪些资料的哪一段。 */
+function RetrievalTraceBody({ trace }: { trace: RetrievalTraceData }) {
   // 老会话的消息只有空的 retrieval_trace 对象，字段可能整体缺失。
   const queries = trace.queries ?? [];
   const documents = trace.documents ?? [];
-  const queryCount = queries.length;
-  const documentCount = documents.length;
-  // 旧消息只有 cross_doc_chunks，新消息写 reference_chunks。
-  const filled = trace.reference_chunks ?? trace.cross_doc_chunks ?? 0;
-  if (queryCount === 0 && documentCount === 0) {
-    return null;
-  }
 
   return (
-    <details className="mb-3 rounded-xl border border-ink-line bg-paper-card/60 px-3 py-2 text-xs">
-      <summary className="cursor-pointer list-none text-ink-mute transition hover:text-accent">
-        检索过程 · {trace.searches ?? 0} 次检索
-        {(trace.expanded ?? 0) > 0 ? ` · ${trace.expanded} 次扩展` : ""}
-        {(trace.full_scan_chunks ?? 0) > 0
-          ? ` · 已通读 ${trace.full_scan_chunks} 处原文`
-          : ""}
-        {filled > 0 ? ` · 按编号补证 ${filled} 处` : ""}
-        {" · "}{documentCount} 处依据
-        <span className="ml-1">▾</span>
-      </summary>
-      {queryCount > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+    <>
+      {queries.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="shrink-0 text-ink-mute">已检索</span>
           {queries.map((query) => (
             <span
@@ -38,8 +22,8 @@ export function RetrievalTrace({ trace }: { trace: RetrievalTraceData }) {
           ))}
         </div>
       )}
-      {documentCount > 0 && (
-        <div className="mt-2 space-y-1">
+      {documents.length > 0 && (
+        <div className="space-y-1">
           <span className="text-ink-mute">已浏览</span>
           <ul className="space-y-0.5">
             {documents.map((document) => (
@@ -54,6 +38,33 @@ export function RetrievalTrace({ trace }: { trace: RetrievalTraceData }) {
           </ul>
         </div>
       )}
+    </>
+  );
+}
+
+/** 回答上方折叠展示的检索过程；不占侧栏，展开后直接跟在回答上方。 */
+export function RetrievalTrace({ trace }: { trace: RetrievalTraceData }) {
+  const queries = trace.queries ?? [];
+  const documents = trace.documents ?? [];
+  if (queries.length === 0 && documents.length === 0) {
+    return null;
+  }
+
+  return (
+    <details className="group/trace text-xs">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 text-ink-mute transition hover:text-accent [&::-webkit-details-marker]:hidden">
+        <span>检索过程</span>
+        <span className="font-normal">· {traceSummary(trace)}</span>
+        <span
+          aria-hidden="true"
+          className="transition-transform duration-150 group-open/trace:rotate-180"
+        >
+          ▾
+        </span>
+      </summary>
+      <div className="mt-2 space-y-2 border-l border-ink-line pl-3">
+        <RetrievalTraceBody trace={trace} />
+      </div>
     </details>
   );
 }

@@ -10,38 +10,56 @@ interface Props {
 export function ConversationSection({ conversations, onCreate, onDelete }: Props) {
   return (
     <section className="surface p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
         <div>
-          <h2 className="text-lg font-semibold text-ink">问答会话</h2>
-          <p className="mt-1 text-sm text-ink-mute">继续讨论或开启新的问题</p>
+          <p className="eyebrow">Conversations</p>
+          <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
+            问答会话
+            <span className="font-mono text-xs font-medium tracking-normal text-ink-mute">
+              {conversations.length}
+            </span>
+          </h2>
         </div>
         <button
           type="button"
           onClick={onCreate}
-          className="btn-primary min-h-11 px-3 text-xs"
+          className="btn-primary h-9 px-3.5 text-xs"
         >
-          新建会话 →
+          新建会话
+          <span aria-hidden="true">↗</span>
         </button>
       </div>
 
       {conversations.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-ink-line bg-paper/70 px-5 py-10 text-center">
+        <div className="mt-4 rounded-xl border border-dashed border-ink-line bg-paper/60 px-5 py-10 text-center">
           <div
-            className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-paper-card text-lg font-bold text-accent shadow-sm"
+            className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-accent/15 bg-accent-wash text-accent"
             aria-hidden="true"
           >
-            ✦
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-3 3v-8A7.5 7.5 0 0 1 9.5 4h3A7.5 7.5 0 0 1 20 11.5Z" />
+              <path d="M8 10h8M8 14h5" />
+            </svg>
           </div>
-          <p className="mt-3 text-sm text-ink-soft">
-            还没有会话。创建一个，围绕本资料集开始提问。
+          <p className="mt-4 text-sm font-semibold text-ink">开始第一次提问</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-ink-soft">
+            围绕当前资料创建会话，答案会附上可核对的原文引用。
           </p>
         </div>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-3 space-y-2">
           {conversations.map((conversation) => (
             <li
               key={conversation.id}
-              className="group flex items-center gap-4 rounded-xl border border-ink-line px-4 py-3 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
+              className="group flex items-center gap-4 rounded-lg border border-ink-line bg-paper/30 px-3.5 py-2.5 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
             >
               <Link to={`/conversations/${conversation.id}`} className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink transition group-hover:text-accent">

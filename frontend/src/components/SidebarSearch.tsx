@@ -229,7 +229,7 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
       </div>
 
       {showPanel ? (
-        <div className="absolute left-2 right-2 top-full z-30 mt-1 overflow-hidden rounded-xl border border-ink-line bg-paper shadow-card">
+        <div className="search-results absolute left-2 right-2 top-full z-30 mt-1 overflow-hidden rounded-xl border border-ink-line bg-paper shadow-card">
           <div
             id={listboxId}
             role="listbox"

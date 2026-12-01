@@ -95,7 +95,7 @@ export function AppLayout() {
   }, [drawerOpen]);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-paper">
+    <div className="app-shell flex h-dvh overflow-hidden">
       {/* 跳过导航：键盘/读屏用户可以一步越过整条侧边栏直达主内容。 */}
       <a href="#main-content" className="skip-link">
         跳到主要内容
@@ -210,7 +210,7 @@ export function AppLayout() {
               </div>
             ) : (
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 md:px-8 md:py-8">
+                <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-7 md:px-10 md:py-9">
                   <Outlet />
                 </div>
               </div>

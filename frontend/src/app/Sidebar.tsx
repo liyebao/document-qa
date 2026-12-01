@@ -34,24 +34,33 @@ const COLLAPSED_GROUPS_STORAGE_KEY = "kb:sidebar-collapsed-groups";
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="flex items-center gap-2.5">
+    <span className="flex items-center gap-3">
       <span
-        className={`flex items-center justify-center rounded-xl bg-accent font-sans font-bold leading-none text-white shadow-sm ${
-          compact ? "h-8 w-8 text-base" : "h-9 w-9 text-lg"
+        className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_#2563eb] ${
+          compact ? "h-8 w-8" : "h-9 w-9"
         }`}
+        aria-hidden="true"
       >
-        知
+        <svg viewBox="0 0 32 32" fill="none" className="h-6 w-6">
+          <path d="M8 8v16M24 8v16M8 16h16" stroke="currentColor" strokeWidth="2" />
+          <path
+            d="m12 12 4 4-4 4M20 12l-4 4 4 4"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            opacity=".65"
+          />
+        </svg>
       </span>
       <span className="flex min-w-0 flex-col">
         <span
-          className={`truncate font-sans font-bold leading-tight text-ink ${
+          className={`truncate font-display font-bold leading-tight tracking-[-0.02em] text-ink ${
             compact ? "text-sm" : "text-ui-base"
           }`}
         >
           个人知识库
         </span>
-        <span className="mt-0.5 truncate text-ui-2xs font-semibold uppercase tracking-[0.16em] text-ink-mute">
-          Knowledge Archive
+        <span className="mt-1 truncate font-mono text-[0.5625rem] font-semibold uppercase tracking-[0.18em] text-ink-mute">
+          Knowledge workspace
         </span>
       </span>
     </span>
@@ -95,6 +104,26 @@ function SettingsIcon() {
     >
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.46V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.46-.97H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 8.84 4.7h.08A1.6 1.6 0 0 0 9.9 3.24V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 .97 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08c.24.58.8.97 1.43.97H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5.97z" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={iconClass()}
+    >
+      <path d="M4 7h16" />
+      <path d="M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z" />
+      <path d="M6.5 7 7.4 19a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
+      <path d="M10.2 11v5.4M13.8 11v5.4" />
     </svg>
   );
 }
@@ -453,15 +482,23 @@ export function Sidebar({
 
   if (collapsed) {
     return (
-      <aside className="flex h-full min-h-0 w-full flex-col items-center border-r border-ink-line bg-paper-card py-4">
+      <aside className="app-rail flex h-full min-h-0 w-full flex-col items-center border-r border-ink-line py-4">
         <Link
           to="/"
           onClick={onNavigate}
           aria-label="个人知识库首页"
           data-tip="个人知识库"
-          className="rail-tip flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-lg font-bold leading-none text-white shadow-sm"
+          className="rail-tip flex h-9 w-9 items-center justify-center rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_#2563eb]"
         >
-          知
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="h-6 w-6">
+            <path d="M8 8v16M24 8v16M8 16h16" stroke="currentColor" strokeWidth="2" />
+            <path
+              d="m12 12 4 4-4 4M20 12l-4 4 4 4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              opacity=".65"
+            />
+          </svg>
         </Link>
 
         {onToggleCollapsed ? (
@@ -529,6 +566,18 @@ export function Sidebar({
               <CloseIcon />
             </button>
           ) : null}
+          <Link
+            to="/trash"
+            onClick={onNavigate}
+            aria-label="回收站"
+            aria-current={pathname === "/trash" ? "page" : undefined}
+            data-tip="回收站"
+            className={`rail-tip ${RAIL_BUTTON} ${
+              pathname === "/trash" ? "bg-accent-wash text-accent" : ""
+            }`}
+          >
+            <TrashIcon />
+          </Link>
           <ThemeToggleRail />
           <span
             aria-hidden="true"
@@ -541,7 +590,7 @@ export function Sidebar({
   }
 
   return (
-    <aside className="flex h-full min-h-0 w-full flex-col border-r border-ink-line bg-paper-card">
+    <aside className="app-rail flex h-full min-h-0 w-full flex-col border-r border-ink-line">
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3 pt-5">
         <Link to="/" onClick={onNavigate} aria-label="个人知识库首页" className="min-w-0">
           <BrandMark />
@@ -721,10 +770,23 @@ export function Sidebar({
             删除选中{selectedIds.length > 0 ? `（${selectedIds.length}）` : ""}
           </button>
         ) : (
-          <p className="flex items-center gap-2 px-1 text-xs leading-5 text-ink-mute">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-jade" />
-            本地单用户模式 · 资料仅存本机
-          </p>
+          <>
+            <Link
+              to="/trash"
+              className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition duration-200 ease-out ${
+                pathname === "/trash"
+                  ? "bg-accent-wash text-accent"
+                  : "text-ink-soft hover:bg-paper hover:text-ink"
+              }`}
+            >
+              <TrashIcon />
+              回收站
+            </Link>
+            <p className="flex items-center gap-2 px-1 text-xs leading-5 text-ink-mute">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-jade" />
+              本地单用户模式 · 资料仅存本机
+            </p>
+          </>
         )}
         <ThemeSwitch />
       </div>
@@ -810,14 +872,14 @@ function RecentCollectionSection({
 
   return (
     <section className="cv-group mb-2 last:mb-0" aria-labelledby={headerId}>
-      <h3>
+      <h3 className="flex items-center gap-1">
         <button
           type="button"
           id={headerId}
           onClick={onToggleCollapsed}
           aria-expanded={!collapsed}
           aria-controls={listId}
-          className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-paper"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-paper"
         >
           <ChevronIcon open={!collapsed} />
           <span className="min-w-0 flex-1 truncate text-ui-sm font-semibold tracking-[0.02em] text-ink-soft">
@@ -827,6 +889,16 @@ function RecentCollectionSection({
             {group.count}
           </span>
         </button>
+        {group.collectionId ? (
+          <Link
+            to={`/collections/${group.collectionId}`}
+            title="查看资料库文件"
+            aria-label={`查看 ${group.label} 的资料库文件`}
+            className="shrink-0 rounded-lg p-1.5 text-ink-mute transition hover:bg-paper hover:text-accent"
+          >
+            <LibraryIcon />
+          </Link>
+        ) : null}
       </h3>
 
       {/* 折叠时直接不渲染列表：既让 aria-controls 仍指向一个真实存在的容器，

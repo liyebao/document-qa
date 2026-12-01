@@ -1,6 +1,8 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   CollectionSummary,
   DocumentItem,
@@ -88,21 +90,33 @@ const noopAsync = async () => undefined;
 
 describe("page sections", () => {
   it("renders collection header with index version", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <CollectionHeader
-          collection={COLLECTION}
-          documentCount={2}
-          reindexing={false}
-          onReindex={noop}
-          onRename={noop}
-        />
-      </MemoryRouter>,
-    );
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() =>
+        root.render(
+          <MemoryRouter>
+            <CollectionHeader
+              collection={COLLECTION}
+              documentCount={2}
+              reindexing={false}
+              onReindex={noop}
+              onRename={noop}
+            />
+          </MemoryRouter>,
+        ),
+      );
 
-    expect(html).toContain("毕业设计调研");
-    expect(html).toContain("索引 v2");
-    expect(html).toContain("重建索引");
+      expect(container.textContent).toContain("毕业设计调研");
+      expect(container.textContent).toContain("索引 v2");
+      expect(container.textContent).toContain("重建索引");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("renders file list and upload control", () => {

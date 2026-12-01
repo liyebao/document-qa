@@ -19,7 +19,7 @@ export function errorMessage(error: unknown): string {
   return "请求失败，请重试";
 }
 
-export interface RequestOptions extends RequestInit {
+interface RequestOptions extends RequestInit {
   timeoutMs?: number;
 }
 

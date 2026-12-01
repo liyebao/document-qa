@@ -32,7 +32,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export type CopyState = "idle" | "done" | "error";
+type CopyState = "idle" | "done" | "error";
 
 /** 复制按钮的共用状态机：复制后短暂提示成功/失败，卸载时清理定时器。 */
 export function useCopyState() {

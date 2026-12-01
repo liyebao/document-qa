@@ -1,5 +1,5 @@
 import { API_BASE, request } from "./client";
-import type { DocumentItem, DocumentPreview } from "./types";
+import type { DocumentItem } from "./types";
 
 export function documentFileUrl(documentId: string, page?: number | null): string {
   const url = `${API_BASE}/documents/${documentId}/file`;
@@ -22,11 +22,6 @@ export function uploadDocument(collectionId: string, file: File): Promise<Docume
     method: "POST",
     body: form,
   });
-}
-
-/** 解析后的片段序列，用于抽屉内预览非 PDF 文件并定位引用。 */
-export function getDocumentPreview(documentId: string): Promise<DocumentPreview> {
-  return request<DocumentPreview>(`/documents/${documentId}/preview`);
 }
 
 export function createTextDocument(

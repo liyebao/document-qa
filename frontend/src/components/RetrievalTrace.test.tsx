@@ -28,7 +28,9 @@ describe("RetrievalTrace", () => {
 
   it("reads the legacy cross_doc_chunks field for old messages", () => {
     const html = renderToStaticMarkup(
-      <RetrievalTrace trace={{ ...TRACE, reference_chunks: undefined, cross_doc_chunks: 1 }} />,
+      <RetrievalTrace
+        trace={{ ...TRACE, reference_chunks: undefined, cross_doc_chunks: 1 }}
+      />,
     );
 
     expect(html).toContain("按编号补证 1 处");

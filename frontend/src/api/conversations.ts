@@ -31,7 +31,7 @@ export function deleteConversation(id: string): Promise<void> {
   return request<void>(`/conversations/${id}`, { method: "DELETE" });
 }
 
-export interface StreamHandlers {
+interface StreamHandlers {
   onDelta: (text: string) => void;
   onRetrieval: (trace: RetrievalTraceData) => void;
   onDone: (payload: MessageExchange) => void;

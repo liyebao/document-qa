@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   createConversation,
@@ -21,6 +21,7 @@ import {
 } from "../api/documents";
 import type { CollectionOut, ConversationSummary, DocumentItem } from "../api/types";
 import { notifyConversationsChanged } from "../app/recent";
+import { createRequestSequence } from "../lib/requestSequence";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ConversationSection } from "../components/ConversationSection";
 import { DocumentSection } from "../components/DocumentSection";
@@ -39,11 +40,18 @@ export function CollectionPage() {
   const [reindexing, setReindexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const collectionIdRef = useRef(collectionId);
+  const loadSequence = useRef(createRequestSequence());
+  const documentSequence = useRef(createRequestSequence());
+  collectionIdRef.current = collectionId;
 
   const loadAll = useCallback(async () => {
     if (!collectionId) {
       return;
     }
+    const request = loadSequence.current.begin();
+    const isCurrent = () =>
+      loadSequence.current.isCurrent(request) && collectionIdRef.current === collectionId;
     setLoading(true);
     try {
       const [collectionData, documentData, conversationData] = await Promise.all([
@@ -51,14 +59,21 @@ export function CollectionPage() {
         listDocuments(collectionId),
         listConversations(collectionId),
       ]);
+      if (!isCurrent()) {
+        return;
+      }
       setCollection(collectionData);
       setDocuments(documentData);
       setConversations(conversationData);
       setError(null);
     } catch (err) {
-      setError(errorMessage(err));
+      if (isCurrent()) {
+        setError(errorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        setLoading(false);
+      }
     }
   }, [collectionId]);
 
@@ -66,16 +81,40 @@ export function CollectionPage() {
     if (!collectionId) {
       return;
     }
+    const request = documentSequence.current.begin();
     try {
-      setDocuments(await listDocuments(collectionId));
+      const items = await listDocuments(collectionId);
+      if (
+        documentSequence.current.isCurrent(request) &&
+        collectionIdRef.current === collectionId
+      ) {
+        setDocuments(items);
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      if (
+        documentSequence.current.isCurrent(request) &&
+        collectionIdRef.current === collectionId
+      ) {
+        setError(errorMessage(err));
+      }
     }
   }, [collectionId]);
 
   useEffect(() => {
+    const sequence = loadSequence.current;
+    const documentsSequence = documentSequence.current;
+    setCollection(null);
+    setDocuments([]);
+    setConversations([]);
+    setError(null);
+    setNotice(null);
+    setLoading(Boolean(collectionId));
     void loadAll();
-  }, [loadAll]);
+    return () => {
+      sequence.invalidate();
+      documentsSequence.invalidate();
+    };
+  }, [collectionId, loadAll]);
 
   const hasPending = documents.some(
     (item) => item.status === "processing" || item.status === "uploading",
@@ -199,7 +238,7 @@ export function CollectionPage() {
   }
 
   async function handleDeleteDocument(document: DocumentItem) {
-    if (!window.confirm(`确认删除文件“${document.filename}”？删除后不再参与检索。`)) {
+    if (!window.confirm(`确认把文件“${document.filename}”移到回收站？回收站中可恢复。`)) {
       return;
     }
     try {
@@ -291,7 +330,7 @@ export function CollectionPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 animate-rise">
+    <div className="mx-auto w-full max-w-7xl space-y-5 animate-rise">
       <CollectionHeader
         collection={collection}
         documentCount={documents.length}

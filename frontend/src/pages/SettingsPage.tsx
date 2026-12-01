@@ -8,6 +8,7 @@ import {
 } from "../api/settings";
 import type { ModelProviderSettings } from "../api/types";
 import { AppearanceSettings } from "../components/AppearanceSettings";
+import { DisplayNameSettings } from "../components/DisplayNameSettings";
 import { ModelRoles } from "../components/ModelRoles";
 import { ProviderEditor } from "../components/ProviderEditor";
 import { SavedConfigList } from "../components/SavedConfigList";
@@ -112,17 +113,20 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl animate-rise">
-      <div className="surface bg-gradient-to-br from-paper-card to-accent-wash/50 p-6 sm:p-8">
-        <p className="text-sm font-semibold text-accent">系统配置</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-          设置
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-ink-soft">
-          调整界面外观，并管理检索和回答模型。外观改动即时生效并保存在本机。
+      <header className="relative overflow-hidden border-b border-ink-line pb-8 pt-2">
+        <div
+          className="absolute -right-16 -top-24 size-64 rounded-full border border-accent/10 shadow-[0_0_0_48px_rgb(var(--accent)/0.025)]"
+          aria-hidden="true"
+        />
+        <p className="eyebrow text-accent">Workspace preferences</p>
+        <h1 className="display-title mt-4 text-4xl sm:text-5xl">设置</h1>
+        <p className="mt-4 max-w-2xl text-sm leading-7 text-ink-soft">
+          调整界面外观、个人称呼，并管理检索和回答模型。称呼与模型配置保存在本机服务，主题与字号只保存在当前浏览器。
         </p>
-      </div>
+      </header>
 
       <AppearanceSettings preferences={preferences} />
+      <DisplayNameSettings />
 
       {settings && (error || notice) ? (
         // 页面较长，测试结果吸附在顶部，避免用户滚到下方操作后还要往上翻。

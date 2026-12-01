@@ -15,22 +15,6 @@ export interface ProviderModels {
   message: string;
 }
 
-/** 预览用的单个片段：chunk_id 用于把引用精确定位到某一块。 */
-export interface DocumentPreviewBlock {
-  chunk_id: string;
-  ordinal: number;
-  source_location: string;
-  text: string;
-}
-
-export interface DocumentPreview {
-  document_id: string;
-  document_name: string;
-  format: string;
-  truncated: boolean;
-  blocks: DocumentPreviewBlock[];
-}
-
 export interface ModelProviderConfig {
   id: string;
   provider_key: string;
@@ -60,6 +44,10 @@ export interface ModelProviderSettings {
   effective_embedding: EffectiveModel | null;
   effective_chat: EffectiveModel | null;
   effective_rerank: EffectiveModel | null;
+}
+
+export interface UserPreferences {
+  display_name: string | null;
 }
 
 export interface ConnectionTestResult {
@@ -110,7 +98,7 @@ export interface Citation {
   quote_snapshot: string;
 }
 
-export interface RetrievalTraceDocument {
+interface RetrievalTraceDocument {
   name: string;
   location: string;
   marker: number;

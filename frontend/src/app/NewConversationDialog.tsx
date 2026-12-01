@@ -52,7 +52,13 @@ function ClearIcon() {
  * “新建对话”先选资料集：会话必须挂在资料集下，直接跳走会让用户不知道
  * 回答到底基于哪些文件。选择后创建会话并进入对话页。
  */
-export function NewConversationDialog({ open, collections, loading, error = null, onClose }: Props) {
+export function NewConversationDialog({
+  open,
+  collections,
+  loading,
+  error = null,
+  onClose,
+}: Props) {
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -90,9 +96,7 @@ export function NewConversationDialog({ open, collections, loading, error = null
   // 只按资料集名称过滤：这个弹窗的用途是「选一个资料集」，数量多时靠名字最快。
   const keyword = query.trim().toLowerCase();
   const filtered = keyword
-    ? collections.filter((collection) =>
-        collection.name.toLowerCase().includes(keyword),
-      )
+    ? collections.filter((collection) => collection.name.toLowerCase().includes(keyword))
     : collections;
 
   const clearSearch = () => {

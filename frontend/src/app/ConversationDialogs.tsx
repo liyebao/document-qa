@@ -214,7 +214,7 @@ export function DeleteConversationDialog({
       >
         <h2 className="font-serif text-lg text-ink">删除这段对话？</h2>
         <p className="mt-2 text-sm text-ink-soft">
-          「{target.title}」及其消息会被永久删除，无法恢复。
+          「{target.title}」及其消息会被移到回收站，可在回收站恢复。
         </p>
         {error ? (
           <p role="alert" className="mt-2 text-xs text-vermilion">
@@ -345,7 +345,7 @@ export function DeleteManyConversationsDialog({
           删除选中的 {queue.length} 段对话？
         </h2>
         <p className="mt-2 text-sm text-ink-soft">
-          这些对话及其消息会被永久删除，无法恢复。
+          这些对话及其消息会被移到回收站，可在回收站恢复。
         </p>
         <ul className="mt-3 max-h-32 space-y-1 overflow-y-auto rounded-xl bg-paper-deep px-3 py-2 text-xs leading-5 text-ink-soft">
           {queue.slice(0, 4).map((target) => (

@@ -17,7 +17,7 @@ export interface SearchResponse {
 }
 
 /** 每类最多返回多少条：侧边栏空间有限，够用即可。 */
-export const SEARCH_PER_KIND = 5;
+const SEARCH_PER_KIND = 5;
 
 export function searchAll(
   query: string,

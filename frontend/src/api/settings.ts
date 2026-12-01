@@ -4,7 +4,19 @@ import type {
   ModelProviderConfig,
   ModelProviderSettings,
   ProviderModels,
+  UserPreferences,
 } from "./types";
+
+export function fetchUserPreferences(): Promise<UserPreferences> {
+  return request<UserPreferences>("/settings/preferences");
+}
+
+export function saveUserPreferences(displayName: string | null): Promise<UserPreferences> {
+  return request<UserPreferences>("/settings/preferences", {
+    method: "PATCH",
+    body: JSON.stringify({ display_name: displayName }),
+  });
+}
 
 export function fetchProviderSettings(): Promise<ModelProviderSettings> {
   return request<ModelProviderSettings>("/settings/model-providers");

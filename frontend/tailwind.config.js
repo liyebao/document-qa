@@ -52,6 +52,15 @@ export default {
         "ui-base": "0.9375rem",
       },
       fontFamily: {
+        display: [
+          '"Bahnschrift"',
+          '"DIN Alternate"',
+          '"Avenir Next"',
+          '"Noto Sans SC"',
+          '"PingFang SC"',
+          '"Microsoft YaHei"',
+          "sans-serif",
+        ],
         serif: [
           '"Source Han Sans SC"',
           '"Noto Sans SC"',
@@ -78,8 +87,8 @@ export default {
         ],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(23,32,51,0.04), 0 8px 24px -18px rgba(23,32,51,0.2)",
-        lift: "0 8px 28px -16px rgba(23,32,51,0.24)",
+        card: "0 1px 1px rgba(27,48,38,0.03), 0 12px 32px -24px rgba(27,48,38,0.28)",
+        lift: "0 18px 42px -24px rgba(27,48,38,0.32)",
       },
       keyframes: {
         rise: {

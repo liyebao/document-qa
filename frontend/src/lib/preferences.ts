@@ -18,7 +18,7 @@ export const FONT_SCALE_STEP = 0.05;
 export const DEFAULT_FONT_SCALE = 1;
 export const DEFAULT_THEME: ThemeMode = "light";
 
-export const FONT_SCALE_CSS_VAR = "--ui-font-scale";
+const FONT_SCALE_CSS_VAR = "--ui-font-scale";
 
 const THEME_COLOR_META: Record<ThemeMode, string> = {
   light: "#FFFFFF",
@@ -52,7 +52,7 @@ export function readFontScale(): number {
   }
 }
 
-export function saveTheme(theme: ThemeMode): void {
+function saveTheme(theme: ThemeMode): void {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
@@ -60,9 +60,12 @@ export function saveTheme(theme: ThemeMode): void {
   }
 }
 
-export function saveFontScale(scale: number): void {
+function saveFontScale(scale: number): void {
   try {
-    window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(normalizeFontScale(scale)));
+    window.localStorage.setItem(
+      FONT_SCALE_STORAGE_KEY,
+      String(normalizeFontScale(scale)),
+    );
   } catch {
     // 同上
   }

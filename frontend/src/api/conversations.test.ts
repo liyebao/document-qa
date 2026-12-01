@@ -33,12 +33,14 @@ describe("sendMessageStream", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        sseResponse([
-          `event: retrieval\ndata: ${JSON.stringify(trace)}\n\n`,
-          `event: done\ndata: ${JSON.stringify(DONE)}\n\n`,
-        ]),
-      ),
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            `event: retrieval\ndata: ${JSON.stringify(trace)}\n\n`,
+            `event: done\ndata: ${JSON.stringify(DONE)}\n\n`,
+          ]),
+        ),
     );
 
     const onRetrieval = vi.fn();

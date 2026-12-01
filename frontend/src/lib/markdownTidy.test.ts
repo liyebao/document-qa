@@ -25,7 +25,8 @@ describe("markdown tidy", () => {
   });
 
   it("leaves already-correct markdown untouched", () => {
-    const source = "## 标题\n\n- 项目一\n- 项目二\n\n| 环节 | 产物 |\n|---|---|\n| 0 | 文件 |";
+    const source =
+      "## 标题\n\n- 项目一\n- 项目二\n\n| 环节 | 产物 |\n|---|---|\n| 0 | 文件 |";
     expect(tidyMarkdown(source)).toBe(source);
   });
 });

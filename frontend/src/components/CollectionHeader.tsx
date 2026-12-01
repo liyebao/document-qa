@@ -17,52 +17,55 @@ export function CollectionHeader({
   onRename,
 }: Props) {
   return (
-    <div className="surface p-5 sm:p-6">
+    <header className="border-b border-ink-line pb-7">
       <Link
         to="/"
-        className="inline-flex items-center gap-2 text-sm font-medium text-ink-mute transition hover:text-accent"
+        className="inline-flex items-center gap-2 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-ink-mute transition hover:text-accent"
       >
-        ← 全部资料集
+        <span aria-hidden="true">←</span>
+        All collections
       </Link>
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <p className="eyebrow text-accent">Collection workspace</p>
+          <h1 className="display-title mt-3 truncate text-4xl sm:text-5xl">
             {collection.name}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-mute">
-            <span className="rounded-full bg-paper px-3 py-1.5">
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-mute">
+            <span className="inline-flex items-center gap-2 font-medium text-ink-soft">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
               {documentCount} 份文件
             </span>
-            <span>
+            <span className="font-mono text-[0.6875rem]">
               {collection.embedding_model
-                ? `索引模型 ${collection.embedding_model} · ${collection.embedding_dimension} 维`
-                : "添加首份文件后自动建立索引"}
+                ? `${collection.embedding_model}${collection.embedding_dimension ? ` / ${collection.embedding_dimension}D` : ""}`
+                : "等待建立首个索引"}
             </span>
-            <span className="rounded-full bg-paper px-3 py-1.5">
+            <span className="rounded-md border border-ink-line bg-paper-card px-2 py-1 font-mono text-[0.625rem] font-semibold uppercase tracking-wider">
               索引 v{collection.index_version}
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onRename}
+            className="btn-ghost h-10 px-3.5 text-sm"
+          >
+            重命名
+          </button>
           {documentCount > 0 && (
             <button
               type="button"
               onClick={onReindex}
               disabled={reindexing}
-              className="btn-ghost min-h-11 px-3 text-xs"
+              className="btn-ghost h-10 px-3.5 text-sm"
             >
-              {reindexing ? "重建中…" : "重建索引 ↻"}
+              {reindexing ? "重建中…" : "重建索引"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={onRename}
-            className="btn-ghost min-h-11 px-3 text-xs"
-          >
-            重命名 ↗
-          </button>
         </div>
       </div>
-    </div>
+    </header>
   );
 }

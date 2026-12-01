@@ -50,7 +50,7 @@ export function useFocusTrap(
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      previous?.focus?.();
+      window.requestAnimationFrame(() => previous?.focus?.());
     };
   }, [active, containerRef, restoreRef]);
 }

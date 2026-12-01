@@ -1,5 +1,5 @@
 /** 下拉选项：把"本地已安装"排到前面，未下载的保留在原地但标注出来。 */
-export interface ModelOption {
+interface ModelOption {
   value: string;
   installed: boolean;
   recommended: boolean;

@@ -34,7 +34,10 @@ export function AppearanceSettings({ preferences }: Props) {
     <section className="surface mt-4 p-5 sm:p-6" aria-labelledby="appearance-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="appearance-heading" className="text-base font-semibold text-ink sm:text-lg">
+          <h2
+            id="appearance-heading"
+            className="text-base font-semibold text-ink sm:text-lg"
+          >
             外观
           </h2>
           <p className="mt-1 max-w-xl text-sm leading-6 text-ink-soft">
