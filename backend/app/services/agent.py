@@ -4,7 +4,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -135,6 +135,28 @@ def _truncate(text: str, limit: int) -> str:
     """压缩空白并截断，避免把整段原文塞进判证或扩展请求。"""
     cleaned = re.sub(r"\s+", " ", text).strip()
     return cleaned if len(cleaned) <= limit else cleaned[:limit] + "…"
+
+
+def _take_neighbor_texts(
+    texts: dict[int, str], order: range, budget: int, *, from_tail: bool
+) -> tuple[list[str], list[int], int]:
+    """按距离由近到远取邻块文本，返回 (文本, 用到的片段序号, 剩余预算)。
+
+    预算不够整段时只取靠近命中片段的一侧（上文取尾部、下文取头部），
+    保证衔接处的内容完整，而不是保留一个离命中很远却完整的片段。
+    """
+    picked: list[str] = []
+    taken: list[int] = []
+    for ordinal in order:
+        text = texts.get(ordinal)
+        if not text or budget <= 0:
+            continue
+        if len(text) > budget:
+            text = text[-budget:] if from_tail else text[:budget]
+        picked.append(text)
+        taken.append(ordinal)
+        budget -= len(text)
+    return picked, taken, budget
 
 
 class DocumentQAAgent:
@@ -851,57 +873,98 @@ class DocumentQAAgent:
             covered.update(item.query_indices)
         return [index in covered for index in range(query_count)]
 
-    def _neighbor_texts(self) -> dict[tuple[uuid.UUID, int], str]:
-        """给过短的命中片段补上同文件相邻片段（Small-to-Big）。
+    def _section_rows(
+        self, document_id: uuid.UUID, heading_path: str, low: int, high: int
+    ) -> list[tuple[int, str]]:
+        """取同章节、序号落在窗口内的片段正文，供 Small-to-Big 展开。"""
+        rows = self.db.execute(
+            select(Chunk.ordinal, Chunk.text)
+            .where(
+                Chunk.document_id == document_id,
+                Chunk.heading_path == heading_path,
+                Chunk.ordinal >= low,
+                Chunk.ordinal <= high,
+            )
+            .order_by(Chunk.ordinal)
+        ).all()
+        return [(row[0], row[1]) for row in rows]
 
-        表格首行、条文引导句这类片段单独送进模型时读不出上下文：表头没有表体、
-        「下列情形之一：」没有分项。这里只对短于 ``neighbor_context_min_chars``
-        的片段补一次下一段（没有下一段再补上一段），并限制补入字数。
+    def _section_context(self) -> dict[tuple[uuid.UUID, int], tuple[str, str]]:
+        """给命中片段补同标题路径下的前后文（Small-to-Big）。
+
+        检索用小片段、生成用更大的上下文：表格首行、条文引导句这类内容单独
+        送进模型时读不出上下文（表头没有表体、「下列情形之一：」没有分项）。
+        这里按片段序号取前后各 ``neighbor_context_span`` 个同章节片段，受单条
+        ``neighbor_context_chars`` 与整轮 ``neighbor_context_total_chars`` 两道
+        预算约束；窗口按序号查询，旧索引无需重建。
+
+        返回 {(文档 ID, 片段序号): (上文, 下文)}，只含证据之外的补充内容。
         """
         settings = get_settings()
         if self.db is None or not getattr(settings, "neighbor_context_enabled", False):
             return {}
-        min_chars = getattr(settings, "neighbor_context_min_chars", 300)
-        limit = getattr(settings, "neighbor_context_chars", 500)
-        targets = [
+        per_item = getattr(settings, "neighbor_context_chars", 400)
+        total_budget = getattr(settings, "neighbor_context_total_chars", 1200)
+        span = getattr(settings, "neighbor_context_span", 2)
+        if per_item <= 0 or total_budget <= 0 or span <= 0:
+            return {}
+        # 已经在证据里的片段不再作为补充，否则同一段原文会在上下文里出现两次。
+        present = {
             (item.document.id, item.chunk.ordinal)
             for item in self.evidence
-            if len(item.chunk.text) < min_chars and item.chunk.ordinal is not None
-        ]
-        if not targets:
-            return {}
-        # 已经在证据里的相邻片段不再重复补，否则同一段原文会在上下文里出现两次。
-        present = {(item.document.id, item.chunk.ordinal) for item in self.evidence}
-        wanted: list[tuple[uuid.UUID, int]] = []
-        lookup: dict[tuple[uuid.UUID, int], tuple[uuid.UUID, int]] = {}
-        for document_id, ordinal in targets:
-            for candidate in ((document_id, ordinal + 1), (document_id, ordinal - 1)):
-                if candidate[1] < 0 or candidate in present:
-                    continue
-                lookup.setdefault((document_id, ordinal), candidate)
-                wanted.append(candidate)
-        if not wanted:
-            return {}
-        rows = self.db.execute(
-            select(Chunk.document_id, Chunk.ordinal, Chunk.text).where(
-                tuple_(Chunk.document_id, Chunk.ordinal).in_(wanted),
-                Chunk.document_id.in_({document_id for document_id, _ in wanted}),
-            )
-        ).all()
-        texts = {(row[0], row[1]): row[2] for row in rows}
-        for document_id, ordinal in targets:
-            primary = (document_id, ordinal + 1)
-            fallback = (document_id, ordinal - 1)
-            for candidate in (primary, fallback):
-                value = texts.get(candidate)
-                if value:
-                    texts[(document_id, ordinal)] = value
-                    break
-        return {
-            (document_id, ordinal): _truncate(texts[(document_id, ordinal)], limit)
-            for document_id, ordinal in targets
-            if texts.get((document_id, ordinal))
+            if item.chunk.ordinal is not None
         }
+        used: set[tuple[uuid.UUID, int]] = set()
+        remaining = total_budget
+        windows: dict[tuple[uuid.UUID, int], tuple[str, str]] = {}
+        for item in self.evidence:
+            ordinal = item.chunk.ordinal
+            if ordinal is None:
+                continue
+            key = (item.document.id, ordinal)
+            if key in windows or remaining <= 0:
+                continue
+            rows = self._section_rows(
+                item.document.id,
+                item.chunk.heading_path or "",
+                max(ordinal - span, 0),
+                ordinal + span,
+            )
+            texts = {
+                row_ordinal: (text or "").strip()
+                for row_ordinal, text in rows
+                if row_ordinal != ordinal
+                and (item.document.id, row_ordinal) not in present
+                and (item.document.id, row_ordinal) not in used
+            }
+            budget = min(per_item, remaining)
+            before_range = range(ordinal - 1, ordinal - span - 1, -1)
+            after_range = range(ordinal + 1, ordinal + span + 1)
+            has_before = any(neighbor in texts for neighbor in before_range)
+            has_after = any(neighbor in texts for neighbor in after_range)
+            # 前后文各分一半预算：只给上文时，紧挨命中片段的下文反而补不进来。
+            # 一侧没有可补内容时，另一半预算全部让给另一侧。
+            before_budget = budget // 2 if has_before and has_after else (
+                budget if has_before else 0
+            )
+            before, before_used, before_left = _take_neighbor_texts(
+                texts, before_range, before_budget, from_tail=True
+            )
+            after, after_used, _ = _take_neighbor_texts(
+                texts,
+                after_range,
+                budget - (before_budget - before_left) if has_after else 0,
+                from_tail=False,
+            )
+            if not before and not after:
+                continue
+            for neighbor in (*before_used, *after_used):
+                used.add((item.document.id, neighbor))
+            before_text = "\n".join(reversed(before)).strip()
+            after_text = "\n".join(after).strip()
+            windows[key] = (before_text, after_text)
+            remaining -= len(before_text) + len(after_text)
+        return windows
 
     def build_context(self) -> str:
         parts: list[str] = []
@@ -909,8 +972,8 @@ class DocumentQAAgent:
         positions = {
             (item.document.id, item.chunk.ordinal): item.index for item in self.evidence
         }
-        # 过短的片段补一段同文件相邻内容；键是证据片段自己的 (文档, 序号)。
-        neighbors = self._neighbor_texts()
+        # 命中片段补同章节前后文（Small-to-Big）；键是证据片段自己的 (文档, 序号)。
+        sections = self._section_context()
         # 文件统计只在首次出现时标注一次，避免同一份表格的每个片段都重复。
         noted_documents: set[uuid.UUID] = set()
         for item in self.evidence:
@@ -939,19 +1002,21 @@ class DocumentQAAgent:
             if stats and item.document.id not in noted_documents:
                 stats_part = f"｜文件统计：{stats}"
                 noted_documents.add(item.document.id)
-            neighbor = neighbors.get((item.document.id, item.chunk.ordinal))
-            neighbor_part = (
-                f"\n（同文件相邻片段，只作上下文补充，不要单独引用：{neighbor}）"
-                if neighbor
-                else ""
+            before, after = sections.get(
+                (item.document.id, item.chunk.ordinal), ("", "")
             )
+            context_part = ""
+            if before:
+                context_part += f"\n（同章节上文，只作衔接补充，不要单独引用：{before}）"
+            if after:
+                context_part += f"\n（同章节下文，只作衔接补充，不要单独引用：{after}）"
             parts.append(
                 f"[{item.index}]"
                 f"｜文件：{item.document.filename}"
                 f"｜位置：{source_location(item.chunk)}{section_part}{linked_part}"
                 f"{continues_part}{following_part}{also_part}{stats_part}"
                 f"\n{item.chunk.text}"
-                f"{neighbor_part}"
+                f"{context_part}"
             )
         return "\n\n".join(parts)
 

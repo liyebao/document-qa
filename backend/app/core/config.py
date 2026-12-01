@@ -67,12 +67,15 @@ class Settings(BaseSettings):
     # 文档级收口：某文档的最高向量相似度比本轮最好的文档低出这个余量，就整篇
     # 不参与证据（词面命中常把无关文档拖进来）。0 表示关闭。
     evidence_document_margin: float = 0.10
-    # 邻块补上下文（Small-to-Big）：命中的片段太短时，把它同文件的前后相邻片段
-    # 一起送进回答上下文，避免「表头一块、表体另一块」被拆开单独解释。
-    # 代价是上下文变长，所以只补短片段，并限制补进来的字数。
+    # 邻块补上下文（Small-to-Big）：检索用片段、生成用更大的上下文。
+    # 命中后把同标题路径下的前后相邻片段补进回答上下文，避免「表头一块、
+    # 表体另一块」「下列情形之一：」没有分项这类跨边界内容被拆开解释。
+    # 窗口按片段序号查询，不依赖重新入库，旧索引同样生效。
+    # 代价是上下文变长，用单条与总量两道字数预算约束；总预算用尽后不再补。
     neighbor_context_enabled: bool = True
-    neighbor_context_min_chars: int = 300
-    neighbor_context_chars: int = 500
+    neighbor_context_chars: int = 400
+    neighbor_context_total_chars: int = 1200
+    neighbor_context_span: int = 2
     rrf_k: int = 60
     # 召回组合：hybrid=向量+关键词后 RRF 融合；vector / keyword 用于消融对照实验。
     retrieval_mode: Literal["hybrid", "vector", "keyword"] = "hybrid"
