@@ -62,7 +62,7 @@ flowchart LR
 
 API Key 使用维护良好的加密库进行认证加密后存入数据库；推荐采用 AES-GCM 等认证加密模式。加密主密钥单独放在后端环境变量 `CREDENTIAL_ENCRYPTION_KEY` 中，不与密文放在同一数据库或仓库。远程部署时，前端到后端必须使用 HTTPS；密钥不得写入请求日志、异常日志或分析事件。模型请求只传当前索引所需的片段文本，以及回答时检索到的少量上下文；设置页需明确提示用户相关内容会发送给所选服务商。
 
-用户配置多个服务商时，分别记录首选检索服务商和首选回答服务商；新增配置不会抢占已有选择。调用层按服务商能力做参数适配：OpenAI 推理模型省略 `temperature` 并使用 `max_completion_tokens`，DeepSeek 关闭思考模式，百炼 Qwen3.7/3.8 设置 `reasoning_effort=none`，Embedding 按服务商批量上限分批。模型候选与可用性核对见 `docs/model-compatibility.md`。资料集应固定记录当前 Embedding 服务商、模型标识和向量维度。更换 API Key 但模型标识不变时无需重建向量；切换模型或模型版本时，必须全量重建该资料集向量索引，全部成功后再切换索引版本，避免在同一索引混用不同向量空间。重建通过 `POST /api/collections/{id}/reindex` 完成：先取得资料集级事务锁，重算全部片段向量，成功后更新服务商、模型、维度和 `index_version`，任一步失败都保留旧索引。
+用户配置多个服务商时，分别记录首选检索服务商和首选回答服务商；新增配置不会抢占已有选择。调用层按服务商能力做参数适配：OpenAI 推理模型省略 `temperature` 并使用 `max_completion_tokens`，DeepSeek 关闭思考模式，百炼 Qwen3.7/3.8 设置 `reasoning_effort=none`，Embedding 按服务商批量上限分批。模型候选与可用性核对见 `docs/model-compatibility.md`。资料集应固定记录当前 Embedding 服务商、模型标识和向量维度。更换 API Key 但模型标识不变时无需重建向量；切换模型或模型版本时，必须全量重建该资料集向量索引，全部成功后再切换索引版本，避免在同一索引混用不同向量空间。重建通过 `POST /api/collections/{id}/reindex` 完成：先取得资料集级事务锁，重算全部片段向量，成功后更新服务商、模型、维度和 `index_version`，任一步失败都保留旧索引。文档入库由独立数据库连接持有同一锁键的会话级锁，覆盖分批写入的多次提交；因此入库与重建不会交错，并发替换同一旧版本时也只保留一份当前版本。
 
 ## 3. 核心流程
 
@@ -94,7 +94,7 @@ sequenceDiagram
 - 先提取文本，再检查是否为空；空文本、损坏文件或解析失败的文件不得进入检索索引。
 - 文件记录先处于处理中；只有片段和索引完整写入后才标记为可检索，避免用户查到半成品。
 - 更新文件时先完成新版本解析与索引，再切换可检索版本；失败时保留原可用版本并报告失败。
-- 删除或停用文件后，它不再参与新问题的检索；历史回答保留当时引用文字和来源位置快照。替换成功或软删除时删除旧片段，引用快照不受影响。引用同时保存 `document_id`，前端可打开原始文件：PDF 用 `#page=N` 跳到引用页，图片与纯文本类内联预览，DOC/DOCX/PPT/PPTX/XLS/XLSX/EPUB 由浏览器下载，HTML 强制以附件下载（原始标记不可信，避免同源脚本执行）。
+- 删除或停用文件后，它不再参与新问题的检索；历史回答保留当时引用文字和来源位置快照。删除是软删除：文件、片段与向量保留到「彻底删除」为止，期间可在回收站恢复。引用同时保存 `document_id`，前端可打开原始文件：PDF 交给浏览器内置阅读器并用 `#page=N` 跳页，图片用 `<img>` 内联显示，DOCX/PPTX/XLSX/Markdown/TXT/CSV/EPUB 由 `rendering.py` 重排成受限 HTML，HTML 原件在 `sandbox` iframe 中隔离渲染；不支持的格式提示下载。
 - 上传时按文件内容计算 SHA-256；资料集内检测到相同内容时提示重复，不重复创建片段和向量。
 - 首期替换文件时整份重新解析、建索引并切换版本；片段级增量更新等数据量变大后再评估。
 - 应用启动时把上次进程中断遗留的 `processing` 文件标记为 `failed` 并提示重试，避免永久停在处理中。
@@ -239,7 +239,10 @@ erDiagram
 | `DELETE /api/settings/model-providers/{id}` | 删除当前用户保存的加密密钥和配置 |
 | `GET /api/collections` | 获取当前用户资料集 |
 | `POST /api/collections` | 创建资料集 |
-| `DELETE /api/collections/{id}` | 删除资料集 |
+| `DELETE /api/collections/{id}` | 删除资料集（进入回收站） |
+| `GET /api/trash` | 回收站内容：资料集、文件与会话 |
+| `POST /api/trash/{kind}/{id}/restore` | 从回收站恢复一条内容 |
+| `DELETE /api/trash/{kind}/{id}` | 彻底删除一条内容并清理磁盘文件 |
 | `POST /api/collections/{id}/documents` | 上传文件（PDF/DOCX/DOC/PPTX/PPT/XLSX/XLS/CSV/Markdown/TXT/HTML/EPUB/图片） |
 | `POST /api/collections/{id}/documents/text` | 粘贴纯文本，保存为 `.txt`，文件名取标题 |
 | `POST /api/collections/{id}/documents/url` | 导入网页链接，抓取正文后保存为 `.md` |
@@ -251,7 +254,7 @@ erDiagram
 | `POST /api/collections/{id}/conversations` | 创建会话 |
 | `POST /api/conversations/{id}/messages` | 提问并返回回答与引用 |
 | `GET /api/conversations/{id}` | 查看会话历史 |
-| `DELETE /api/conversations/{id}` | 删除会话 |
+| `DELETE /api/conversations/{id}` | 删除会话（进入回收站） |
 
 所有 API 自动归属本地用户；服务端仍确认资源属于该用户。错误响应至少区分资源不存在、格式不支持、文件过大、解析失败、模型服务失败和系统错误。
 
@@ -308,7 +311,9 @@ erDiagram
 - 加密主密钥 `CREDENTIAL_ENCRYPTION_KEY` 与用户 API Key 密文分开保存；更换主密钥需有重新加密流程，否则旧配置将无法解密。
 - 用户模型 API Key 只承担模型调用费用，不作为本系统用户身份凭证；用户删除本地配置后需自行到服务商撤销不再使用的 Key。
 - 停用/删除文件后从新检索索引中排除；历史 Citation 保存引用快照，避免关系断裂。
-- 删除资料集时，按用户确认的删除动作清理其文件、Chunk 和向量数据；删除任务失败应可发现并重试。
+- 删除资料集、文件与会话先进入回收站（软删除），文件、片段、向量与消息都保留；「彻底删除」时才清理磁盘文件并依赖外键级联清空片段与消息。
+- 计数类问题（多少条/多少家/几份……）先补齐命中文档的全部片段，并对 xlsx/csv 直接读原表统计行数与去重主体数；「文件统计」随上下文下发，模型只负责组织表述。
+- 短主题词问题（「七步全景」这类没有编号、没有数量的栏目名）容易与原文用词不一致，模型临时拟的检索词会漏掉整段：这类问题额外通读排名最高的文档（有上限），不再依赖一次「猜对词」。
 
 ## 10. MVP 边界与后续扩展
 

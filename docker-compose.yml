@@ -18,6 +18,22 @@ services:
       timeout: 5s
       retries: 12
 
+  # 只跑一次迁移：backend 与 worker 都等它成功退出，避免两个容器并发执行
+  # alembic upgrade head（并发迁移会互相抢 alembic_version 与建表语句）。
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://qa:qa@db:5432/document_qa
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
+      CREDENTIAL_ENCRYPTION_KEY_VERSION: ${CREDENTIAL_ENCRYPTION_KEY_VERSION:-1}
+    volumes:
+      - ./secrets:/app/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build: ./backend
     environment:
@@ -64,15 +80,23 @@ services:
       RATE_LIMIT_SETTINGS_PER_MINUTE: ${RATE_LIMIT_SETTINGS_PER_MINUTE:-30}
       INGESTION_MODE: ${INGESTION_MODE:-inline}
       JOB_MAX_ATTEMPTS: ${JOB_MAX_ATTEMPTS:-3}
+      # 中文路径下 inotify 不可靠：强制 poll 轮询，`--reload` 才会真的生效。
+      WATCHFILES_FORCE_POLLING: ${WATCHFILES_FORCE_POLLING:-true}
     ports:
       # 容器内仍监听 8000；宿主机用 8002，避免与本地 uvicorn 占用的 8001 冲突。
       - "127.0.0.1:8002:8000"
     volumes:
       - ./storage:/app/storage
       - ./logs:/app/logs
+      # 主密钥落盘文件：环境变量缺失时由它兜底，换终端/换 IDE 不必再手工导出。
+      - ./secrets:/app/secrets:ro
     depends_on:
       db:
         condition: service_healthy
+      # 迁移只由 migrate 一次性执行；backend 与 worker 都不再自己跑 alembic。
+      migrate:
+        condition: service_completed_successfully
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')\""]
       interval: 10s
@@ -81,7 +105,7 @@ services:
 
   worker:
     build: ./backend
-    command: ["sh", "-c", "alembic upgrade head && python -m app.worker"]
+    command: ["python", "-m", "app.worker"]
     environment:
       DATABASE_URL: postgresql+psycopg://qa:qa@db:5432/document_qa
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
@@ -100,10 +124,13 @@ services:
     volumes:
       - ./storage:/app/storage
       - ./logs:/app/logs
+      - ./secrets:/app/secrets:ro
     depends_on:
       db:
         condition: service_healthy
-      # backend 也执行 alembic upgrade head；等它就绪后再迁移，避免两个容器同时建表互相撞车。
+      # backend 也等 migrate 完成；worker 继承同一套已迁移的表结构。
+      migrate:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     restart: unless-stopped

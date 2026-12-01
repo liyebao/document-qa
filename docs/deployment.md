@@ -118,7 +118,7 @@ docker compose up --build
 
 ```powershell
 [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_MODELS", "D:\Ollama", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_MODELS", "$env:USERPROFILE\\.ollama\\models", "User")
 ```
 
 然后完全退出托盘里的 Ollama 并重新启动。
@@ -221,7 +221,7 @@ Ubuntu 内执行：
 
 ```bash
 sudo apt install postgresql-16 postgresql-16-pgvector
-sudo -u postgres psql -f /mnt/d/毕业设计/毕设/backend/scripts/init_local_db.sql
+sudo -u postgres psql -f /path/to/repo/backend/scripts/init_local_db.sql
 ```
 
 WSL2 默认开启 localhost 转发，`.env` 保持 `localhost:5432` 即可；不要与 Windows 版 PostgreSQL 同时占用 5432。

@@ -99,6 +99,7 @@ backend/
 |---|---|
 | `services/ingestion.py` | 文件处理状态机与入库编排：校验 → 解析 → 切片 → 向量化 → 写库；启动恢复中断任务 |
 | `services/collections.py` | 资料集增删改查、物理文件清理与全量重建索引 |
+| `services/locks.py` | 资料集级索引锁，协调入库、重建与恢复 |
 | `services/query_planner.py` | 同会话追问改写、复合问题拆分、提取用户明确提到的文件名过滤；不生成权限条件 |
 | `services/parsers/pdf.py`、`docx.py`、`markdown.py` | 按格式提取正文与页码/标题；不做问答 |
 | `services/chunking.py` | 片段边界、重叠、标题路径与来源元数据；不调用 LLM |
@@ -106,6 +107,7 @@ backend/
 | `services/model_provider.py` | 支持服务商白名单、密钥读取、连接测试 |
 | `services/retrieval/vector.py`、`keyword.py`、`fusion.py` | 语义召回、关键词召回、RRF 融合去重；不生成自然语言 |
 | `services/retrieval/reference_fill.py` | 按问题点名的条/章/节补全原文（跨文件、分页承接），编号识别与取数规则集中在这里 |
+| `services/retrieval/table_stats.py` | 表格行数与去重主体数：计数问题直接读原文件算准，避免模型目测 |
 | `services/query_intent.py` | 问法归一化：意图类型 + 编号 + 项号 + 标准问法，同义改写走同一检索路径 |
 | `services/retrieval/full_doc.py` | 计数/全量类问题补齐命中文档的完整片段序列 |
 | `services/agent.py` | 单 Agent 的检索范围、证据选择与上下文组织 |
