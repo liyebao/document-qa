@@ -20,32 +20,110 @@ function formatMessageTime(value: string): string {
     : `${date.getMonth() + 1}月${date.getDate()}日 ${time}`;
 }
 
+function CopyIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-4"
+    >
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-4"
+    >
+      <path d="m5 12.5 4.2 4.2L19 6.8" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-4"
+    >
+      <path d="M4 7h16" />
+      <path d="M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z" />
+      <path d="M6.5 7 7.4 19a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
+      <path d="M10.2 11v5.4M13.8 11v5.4" />
+    </svg>
+  );
+}
+
+const ACTION_BUTTON =
+  "icon-tip inline-flex size-7 items-center justify-center rounded-md text-ink-mute transition hover:bg-paper-deep hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+
 function ChatMessageBase({
   message,
   streaming = false,
+  onDelete,
 }: {
   message: Message;
   streaming?: boolean;
+  onDelete?: (message: Message) => void;
 }) {
   const isUser = message.role === "user";
   const { copyState, copy } = useCopyState();
+  const copyTip =
+    copyState === "done" ? "已复制" : copyState === "error" ? "复制失败" : "复制";
 
-  // 复制按钮平时收在消息边缘，靠近或键盘聚焦时才出现。
-  const copyAction = (
-    <button
-      type="button"
-      onClick={() => void copy(message.content)}
-      aria-live="polite"
-      className={`rounded-md px-1.5 py-0.5 text-xs transition hover:bg-paper-deep ${
-        copyState === "done"
-          ? "text-jade"
-          : copyState === "error"
-            ? "text-vermilion"
-            : "text-ink-mute hover:text-ink"
-      }`}
-    >
-      {copyState === "done" ? "已复制" : copyState === "error" ? "复制失败" : "复制"}
-    </button>
+  const actions = (
+    <>
+      <button
+        type="button"
+        onClick={() => void copy(message.content)}
+        aria-label={copyTip}
+        data-tip={copyTip}
+        className={`${ACTION_BUTTON} ${
+          copyState === "done"
+            ? "text-jade"
+            : copyState === "error"
+              ? "text-vermilion"
+              : ""
+        }`}
+      >
+        {copyState === "done" ? <CheckIcon /> : <CopyIcon />}
+      </button>
+      {onDelete ? (
+        <button
+          type="button"
+          onClick={() => onDelete(message)}
+          aria-label="删除"
+          data-tip="删除"
+          className={ACTION_BUTTON}
+        >
+          <TrashIcon />
+        </button>
+      ) : null}
+      <span className="sr-only" aria-live="polite">
+        {copyTip}
+      </span>
+    </>
   );
 
   if (isUser) {
@@ -55,11 +133,11 @@ function ChatMessageBase({
           <p className="whitespace-pre-wrap break-words text-pretty">{message.content}</p>
         </div>
         {!streaming && (
-          <div className="flex items-center gap-2 text-xs text-ink-mute opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
-            <time dateTime={message.created_at}>
+          <div className="flex items-center gap-1 text-xs text-ink-mute opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
+            <time className="mr-1" dateTime={message.created_at}>
               {formatMessageTime(message.created_at)}
             </time>
-            {copyAction}
+            {actions}
           </div>
         )}
       </div>
@@ -122,8 +200,8 @@ function ChatMessageBase({
       </div>
 
       {!streaming && (
-        <div className="mt-1 flex justify-end opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
-          {copyAction}
+        <div className="mt-1 flex justify-end gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
+          {actions}
         </div>
       )}
     </article>

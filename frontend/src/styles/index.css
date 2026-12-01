@@ -278,6 +278,21 @@
     @apply opacity-100;
   }
 
+  /* 消息操作按钮的 tooltip：浮在按钮上方，悬停或键盘聚焦时出现。 */
+  .icon-tip {
+    position: relative;
+  }
+
+  .icon-tip::after {
+    content: attr(data-tip);
+    @apply pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-ui-xs font-medium text-paper opacity-0 shadow-card transition-opacity duration-150;
+  }
+
+  .icon-tip:hover::after,
+  .icon-tip:focus-visible::after {
+    @apply opacity-100;
+  }
+
   /*
    * 长列表降级“虚拟化”：给每个分组声明高度占位，
    * 让浏览器跳过屏幕外分组的渲染与布局（content-visibility），
@@ -294,113 +309,14 @@
 }
 
 .app-rail {
-  --rail-text: 237 241 247;
-  --rail-soft: 183 193 207;
-  --rail-mute: 133 145 162;
-  --rail-line: 43 52 66;
-  color: rgb(var(--rail-text));
-  background-color: #11161e;
-  background-image: linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px);
-  background-size: 100% 48px;
+  color: rgb(var(--ink));
+  background-color: rgb(var(--paper-card));
 }
 
-.app-rail .text-ink {
-  color: rgb(var(--rail-text));
-}
-
-.app-rail .text-ink-soft {
-  color: rgb(var(--rail-soft));
-}
-
-.app-rail .text-ink-mute {
-  color: rgb(var(--rail-mute));
-}
-
-.app-rail .border-ink-line {
-  border-color: rgb(var(--rail-line));
-}
-
-.app-rail .bg-paper-card {
-  background-color: transparent;
-}
-
-.app-rail .bg-paper,
-.app-rail .hover\:bg-paper:hover {
-  background-color: rgb(255 255 255 / 0.055);
-}
-
-.app-rail .bg-paper-deep,
-.app-rail .hover\:bg-paper-deep:hover {
-  background-color: rgb(255 255 255 / 0.09);
-}
-
-.app-rail .bg-accent-wash {
-  color: #93c5fd;
-  background-color: rgb(37 99 235 / 0.2);
-}
-
-.app-rail .bg-accent {
-  color: #fff;
-  background-color: #2563eb;
-}
-
-.app-rail .hover\:bg-accent-dark:hover {
-  background-color: #1d4ed8;
-}
-
+/* 侧边栏里的 data-tip 浮层：两个主题下都保持深色气泡，和正文的浅色背景区分开。 */
 .app-rail .rail-tip::after {
   color: #f8fafc;
   background-color: #252d3a;
-}
-
-.app-rail .surface {
-  color: rgb(var(--ink));
-  background-color: rgb(var(--paper-card));
-  border-color: rgb(var(--ink-line));
-}
-
-.app-rail .surface .text-ink {
-  color: rgb(var(--ink));
-}
-
-.app-rail .surface .text-ink-soft {
-  color: rgb(var(--ink-soft));
-}
-
-.app-rail .surface .text-ink-mute {
-  color: rgb(var(--ink-mute));
-}
-
-.app-rail .surface .bg-paper,
-.app-rail .surface .bg-paper-deep {
-  background-color: rgb(var(--paper));
-}
-
-.app-rail .surface .field {
-  background-color: rgb(var(--paper-card));
-}
-
-.app-rail .search-results {
-  color: rgb(var(--ink));
-  background-color: rgb(var(--paper-card));
-  border-color: rgb(var(--ink-line));
-}
-
-.app-rail .search-results .text-ink {
-  color: rgb(var(--ink));
-}
-
-.app-rail .search-results .text-ink-soft {
-  color: rgb(var(--ink-soft));
-}
-
-.app-rail .search-results .text-ink-mute {
-  color: rgb(var(--ink-mute));
-}
-
-.app-rail .search-results .bg-accent-wash {
-  color: rgb(var(--accent));
-  background-color: rgb(var(--accent-wash));
 }
 
 .hero-panel {
@@ -496,6 +412,28 @@
   color: rgb(var(--accent));
   background-color: rgb(var(--paper-card));
   box-shadow: 0 10px 28px -18px rgb(var(--accent) / 0.8);
+}
+
+/*
+ * 资料集页按「主内容实际可用宽度」分栏，而不是按浏览器窗口宽度。
+ * 侧边栏展开、字号放大或预览面板打开后，主内容会变窄；只看 xl 断点会把
+ * 两张卡片继续压在双列里，标题和按钮被挤成逐字换行。
+ */
+.collection-canvas {
+  container-type: inline-size;
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+@container (min-width: 880px) {
+  .collection-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
 }
 
 .collection-card {

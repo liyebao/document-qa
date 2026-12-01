@@ -3,23 +3,32 @@ import {
   KeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { Link, useParams } from "react-router-dom";
 import { errorMessage } from "../api/client";
-import { getConversation, sendMessageStream } from "../api/conversations";
+import { getConversation } from "../api/conversations";
 import { listDocuments } from "../api/documents";
-import type {
-  ConversationDetail,
-  DocumentItem,
-  Message,
-  RetrievalTraceData,
-} from "../api/types";
+import type { ConversationDetail, DocumentItem, Message } from "../api/types";
 import { ChatMessage } from "../components/ChatMessage";
+import { ChatModelPicker } from "../components/ChatModelPicker";
+import { DeleteMessageDialog } from "../components/DeleteMessageDialog";
+import { HoverReveal } from "../components/HoverReveal";
 import { RetrievalTrace } from "../components/RetrievalTrace";
+import {
+  consumeAnswer,
+  getAnswer,
+  startAnswer,
+  stopAnswer,
+  useAnswer,
+} from "../app/chatStreams";
 import { notifyConversationsChanged, subscribeConversationRenamed } from "../app/recent";
 import { createRequestSequence } from "../lib/requestSequence";
+
+const MAX_QUESTION_INPUT_HEIGHT = 200;
 
 export function ConversationPage() {
   const params = useParams<{ conversationId: string }>();
@@ -31,16 +40,16 @@ export function ConversationPage() {
   const [scopeIds, setScopeIds] = useState<string[]>([]);
   const [scopeOpen, setScopeOpen] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [streamText, setStreamText] = useState("");
-  const [streamTrace, setStreamTrace] = useState<RetrievalTraceData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const questionInputRef = useRef<HTMLTextAreaElement>(null);
   const requestSequence = useRef(createRequestSequence());
   const conversationIdRef = useRef(conversationId);
-  const streamSequence = useRef(0);
   conversationIdRef.current = conversationId;
+  // 当前会话的后台回答任务：离开页面也继续跑，回来直接接上同一份流。
+  const answer = useAnswer(conversationId);
+  const sending = answer?.status === "streaming";
   // 只有用户停留在底部时才自动跟随；上翻查看历史时不抢滚动位置。
   const stickToBottom = useRef(true);
   // 上一次由代码设置的滚动位置，用来把"自动贴底"与"用户上翻"区分开。
@@ -48,9 +57,17 @@ export function ConversationPage() {
   // 当前是否有真实的用户操作（滚轮、拖动、按键），避免程序滚动污染跟随状态。
   const userInteracting = useRef(false);
   const interactionTimer = useRef<number | null>(null);
-  // 流式增量先攒在 ref 里，按帧合并成一次 state 更新，避免每个 token 都全量重渲染。
-  const streamBuffer = useRef("");
-  const streamFrame = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const input = questionInputRef.current;
+    if (!input) {
+      return;
+    }
+    input.style.height = "auto";
+    const contentHeight = input.scrollHeight;
+    input.style.height = `${Math.max(54, Math.min(contentHeight, MAX_QUESTION_INPUT_HEIGHT))}px`;
+    input.style.overflowY = contentHeight > MAX_QUESTION_INPUT_HEIGHT ? "auto" : "hidden";
+  }, [question]);
 
   const load = useCallback(async () => {
     if (!conversationId) {
@@ -94,67 +111,76 @@ export function ConversationPage() {
     void load();
   }, [load]);
 
-  const flushStream = useCallback(() => {
-    streamFrame.current = null;
-    setStreamText(streamBuffer.current);
-  }, []);
-
-  const appendDelta = useCallback(
-    (text: string) => {
-      streamBuffer.current += text;
-      if (streamFrame.current === null) {
-        streamFrame.current = window.requestAnimationFrame(flushStream);
-      }
-    },
-    [flushStream],
-  );
-
-  const resetStream = useCallback(() => {
-    if (streamFrame.current !== null) {
-      window.cancelAnimationFrame(streamFrame.current);
-      streamFrame.current = null;
-    }
-    streamBuffer.current = "";
-    setStreamText("");
-    setStreamTrace(null);
-  }, []);
-
   useEffect(() => {
     const sequence = requestSequence.current;
     return () => {
-      if (streamFrame.current !== null) {
-        window.cancelAnimationFrame(streamFrame.current);
-      }
-      abortRef.current?.abort();
+      // 只作废本页的请求序号；在途的回答流属于会话本身，切页不中止。
       sequence.invalidate();
-      streamSequence.current += 1;
     };
   }, []);
 
-  // 路由切换时先废除旧详情/流会话，再清空属于上一页面的所有交互状态。
+  // 路由切换时清空属于上一页面的交互状态；后台任务按会话 id 独立保留。
   useEffect(() => {
     const sequence = requestSequence.current;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    streamSequence.current += 1;
-    resetStream();
     setConversation(null);
     setDocuments([]);
     setScopeIds([]);
     setScopeOpen(false);
     setQuestion("");
-    setSending(false);
     setError(null);
     setLoading(Boolean(conversationId));
     stickToBottom.current = true;
 
     return () => {
       sequence.invalidate();
-      abortRef.current?.abort();
-      abortRef.current = null;
-      streamSequence.current += 1;
     };
-  }, [conversationId, resetStream]);
+  }, [conversationId]);
+
+  // 回答结束（完成/失败/停止）：重新拉取落库后的消息，再清掉任务与侧边栏标记。
+  const answerStatus = answer?.status;
+  useEffect(() => {
+    if (!answerStatus || answerStatus === "streaming") {
+      return;
+    }
+    const job = getAnswer(conversationId);
+    if (!job) {
+      return;
+    }
+    if (job.status === "stopped") {
+      setError("已停止生成");
+    }
+    if (job.status === "error") {
+      setError(job.error ?? "回答失败，请稍后重试");
+      setQuestion((current) => current || job.question);
+    }
+    const request = requestSequence.current.begin();
+    // 重新拉取期间用户可能已经问了下一题：只清理自己这轮的任务。
+    const jobStartedAt = job.startedAt;
+    void getConversation(conversationId)
+      .then((detail) => {
+        if (
+          requestSequence.current.isCurrent(request) &&
+          conversationIdRef.current === conversationId
+        ) {
+          setConversation(detail);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (conversationIdRef.current !== conversationId) {
+          return;
+        }
+        setLoading(false);
+        const current = getAnswer(conversationId);
+        if (
+          current &&
+          current.startedAt === jobStartedAt &&
+          current.status !== "streaming"
+        ) {
+          consumeAnswer(conversationId);
+        }
+      });
+  }, [answerStatus, conversationId]);
 
   useEffect(
     () =>
@@ -192,7 +218,7 @@ export function ConversationPage() {
     // 等下一帧再贴底，避免停在中间。直接赋值而不是 smooth：平滑滚动会和渲染抢主线程。
     const frame = window.requestAnimationFrame(scrollToBottom);
     return () => window.cancelAnimationFrame(frame);
-  }, [conversation?.messages.length, sending, streamText, scrollToBottom]);
+  }, [conversation?.messages.length, sending, answer?.text, scrollToBottom]);
 
   // 字体、图片、引用卡片展开都会继续改变内容高度，只在仍跟随底部时补一次贴底。
   useEffect(() => {
@@ -232,143 +258,92 @@ export function ConversationPage() {
       container.scrollHeight - container.scrollTop - container.clientHeight < 120;
   }
 
-  async function submitQuestion() {
+  function submitQuestion() {
     const content = question.trim();
-    if (!content || sending || !conversation) {
+    if (!content || !conversation || answer?.status === "streaming") {
       return;
     }
-    setSending(true);
     setError(null);
     setQuestion("");
-    resetStream();
     // 用户主动提问时重新跟随底部，忽略此前上翻留下的状态。
     stickToBottom.current = true;
-
-    const pendingId = `pending-${Date.now()}`;
-    const pendingMessage: Message = {
-      id: pendingId,
-      role: "user",
-      content,
-      status: "completed",
-      created_at: new Date().toISOString(),
-      citations: [],
-    };
-    setConversation((current) =>
-      current ? { ...current, messages: [...current.messages, pendingMessage] } : current,
-    );
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const streamRequest = streamSequence.current + 1;
-    streamSequence.current = streamRequest;
-    const ownsStream = () =>
-      streamSequence.current === streamRequest &&
-      conversationIdRef.current === conversationId;
-
-    try {
-      await sendMessageStream(
-        conversationId,
-        content,
-        scopeIds,
-        {
-          onDelta: (text) => {
-            if (ownsStream() && !controller.signal.aborted) {
-              appendDelta(text);
-            }
-          },
-          onRetrieval: (trace) => {
-            if (ownsStream() && !controller.signal.aborted) {
-              setStreamTrace(trace);
-            }
-          },
-          onDone: ({ user_message, assistant_message }) => {
-            if (!ownsStream() || controller.signal.aborted) {
-              return;
-            }
-            setConversation((current) =>
-              current
-                ? {
-                    ...current,
-                    messages: [
-                      ...current.messages.map((message) =>
-                        message.id === pendingId ? user_message : message,
-                      ),
-                      assistant_message,
-                    ],
-                  }
-                : current,
-            );
-            resetStream();
-            // 首问后后端会按问题内容改会话标题，通知侧边栏刷新「最近」里的名字。
-            notifyConversationsChanged();
-          },
-          onError: (message) => {
-            if (!ownsStream() || controller.signal.aborted) {
-              return;
-            }
-            setError(message);
-            resetStream();
-            void getConversation(conversationId)
-              .then((detail) => {
-                if (ownsStream()) {
-                  setConversation(detail);
-                }
-              })
-              .catch(() => undefined);
-          },
-        },
-        { signal: controller.signal },
-      );
-    } catch (err) {
-      if (!ownsStream()) {
-        return;
-      }
-      setConversation((current) =>
-        current
-          ? {
-              ...current,
-              messages: current.messages.filter((message) => message.id !== pendingId),
-            }
-          : current,
-      );
-      if (err instanceof DOMException && err.name === "AbortError") {
-        // 用户主动停止：后端会保存已生成的部分，重新拉取即可看到。
-        setError("已停止生成");
-        void getConversation(conversationId)
-          .then((detail) => {
-            if (ownsStream()) {
-              setConversation(detail);
-            }
-          })
-          .catch(() => undefined);
-      } else {
-        setError(errorMessage(err));
-        setQuestion(content);
-      }
-    } finally {
-      if (ownsStream()) {
-        abortRef.current = null;
-        setSending(false);
-        resetStream();
-      }
-    }
+    // 流归模块级 store 管：切页不中止，回到本会话再把同一份状态接上。
+    startAnswer({
+      conversationId,
+      title: conversation.title,
+      question: content,
+      documentIds: scopeIds,
+    });
   }
 
   function stopStream() {
-    abortRef.current?.abort();
+    stopAnswer(conversationId);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await submitQuestion();
+    submitQuestion();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      void submitQuestion();
+      submitQuestion();
     }
   }
+
+  /** 删除的是一问一答：预览统一显示这一组里的问题原文。 */
+  function pairQuestion(message: Message): string {
+    if (message.role === "user") {
+      return message.content;
+    }
+    const messages = conversation?.messages ?? [];
+    const index = messages.findIndex((item) => item.id === message.id);
+    const previous = index > 0 ? messages[index - 1] : null;
+    return previous?.role === "user" ? previous.content : message.content;
+  }
+
+  function handleMessageDeleted(messageIds: string[]) {
+    setConversation((current) =>
+      current
+        ? {
+            ...current,
+            messages: current.messages.filter(
+              (message) => !messageIds.includes(message.id),
+            ),
+          }
+        : current,
+    );
+    setDeleteTarget(null);
+    // 「最近」按最后一条消息排序，删完要刷新侧边栏时间。
+    notifyConversationsChanged();
+  }
+
+  // 完成但还没重新拉取时，先用流里返回的落库消息补上，避免答案闪一下又消失。
+  const displayMessages = useMemo(() => {
+    if (!conversation) {
+      return [];
+    }
+    const base = conversation.messages;
+    const exchange = answer?.status === "done" ? answer.result : null;
+    if (!exchange) {
+      return base;
+    }
+    const ids = new Set(base.map((message) => message.id));
+    const extra = [exchange.user_message, exchange.assistant_message].filter(
+      (message) => !ids.has(message.id),
+    );
+    return extra.length > 0 ? [...base, ...extra] : base;
+  }, [conversation, answer?.status, answer?.result]);
+
+  // 回答进行中且问题还没落库（刚提交，或离开后又回来）时，本地补一条问题气泡。
+  const pendingQuestionText =
+    answer?.status === "streaming" &&
+    !conversation?.messages.some(
+      (message) => message.role === "user" && message.content === answer.question,
+    )
+      ? answer.question
+      : null;
 
   if (loading) {
     return <p className="py-10 text-xs text-ink-mute">读取会话…</p>;
@@ -395,7 +370,7 @@ export function ConversationPage() {
             to={`/collections/${conversation.collection_id}`}
             className="font-mono text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-ink-mute transition hover:text-accent"
           >
-            ← Back to collection
+            ← 返回资料集
           </Link>
           <h1 className="display-title mt-2 truncate text-xl sm:text-2xl">
             {conversation.title}
@@ -452,7 +427,9 @@ export function ConversationPage() {
                           )
                         }
                       />
-                      <span className="truncate">{document.filename}</span>
+                      <HoverReveal label={document.filename} className="truncate">
+                        {document.filename}
+                      </HoverReveal>
                       <span className="ml-auto shrink-0 text-xs text-ink-mute">
                         {document.format}
                       </span>
@@ -483,7 +460,7 @@ export function ConversationPage() {
             </p>
           )}
 
-          {conversation.messages.length === 0 ? (
+          {displayMessages.length === 0 ? (
             <div className="flex min-h-[46vh] flex-col items-center justify-center py-8 text-center">
               <div
                 className="relative flex size-20 items-center justify-center rounded-[24px] border border-accent/15 bg-paper-card text-accent shadow-card"
@@ -533,31 +510,50 @@ export function ConversationPage() {
               </div>
             </div>
           ) : (
-            conversation.messages.map((message) => (
-              <ChatMessage key={message.id} message={message} />
+            displayMessages.map((message) => (
+              <ChatMessage
+                key={message.id}
+                message={message}
+                onDelete={setDeleteTarget}
+              />
             ))
           )}
 
-          {streamText && (
+          {pendingQuestionText && answer && (
+            <ChatMessage
+              key="pending-question"
+              streaming
+              message={{
+                id: "pending-question",
+                role: "user",
+                content: pendingQuestionText,
+                status: "completed",
+                created_at: new Date(answer.startedAt).toISOString(),
+                citations: [],
+              }}
+            />
+          )}
+
+          {answer?.status === "streaming" && answer.text && (
             <ChatMessage
               streaming
               message={{
                 id: "streaming",
                 role: "assistant",
-                content: streamText,
+                content: answer.text,
                 status: "completed",
-                created_at: new Date().toISOString(),
+                created_at: new Date(answer.startedAt).toISOString(),
                 citations: [],
-                retrieval_trace: streamTrace ?? undefined,
+                retrieval_trace: answer.trace ?? undefined,
               }}
             />
           )}
 
-          {sending && !streamText && (
+          {sending && !answer?.text && (
             <div className="flex items-center gap-3 text-sm text-ink-mute">
-              {streamTrace ? (
+              {answer?.trace ? (
                 <div className="min-w-0 flex-1">
-                  <RetrievalTrace trace={streamTrace} />
+                  <RetrievalTrace trace={answer.trace} />
                 </div>
               ) : null}
               <span className="flex gap-1" aria-hidden="true">
@@ -582,8 +578,9 @@ export function ConversationPage() {
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl pb-4 pt-4">
-          <div className="question-composer flex items-end gap-2 p-2">
+          <div className="question-composer p-2">
             <textarea
+              ref={questionInputRef}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={handleKeyDown}
@@ -591,37 +588,50 @@ export function ConversationPage() {
               maxLength={4000}
               aria-label="提问内容"
               placeholder="围绕当前资料集提问…"
-              className="min-h-[52px] flex-1 resize-none bg-transparent px-3 py-3 text-sm leading-6 text-ink outline-none placeholder:text-ink-mute"
+              className="block min-h-[54px] w-full resize-none overflow-y-hidden bg-transparent px-3 pb-1 pt-3 text-sm leading-6 text-ink outline-none placeholder:text-ink-mute"
             />
-            {sending ? (
-              <button
-                type="button"
-                onClick={stopStream}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-ink-line px-4 text-sm font-medium text-ink-soft transition hover:border-vermilion/40 hover:text-vermilion"
-              >
-                停止生成
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!question.trim()}
-                className="btn-primary min-h-11 shrink-0 px-4"
-              >
-                发送
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="h-4 w-4"
+            <div className="flex items-center justify-between gap-3 px-1 pb-0.5">
+              <ChatModelPicker />
+              {sending ? (
+                <button
+                  type="button"
+                  onClick={stopStream}
+                  aria-label="停止生成"
+                  title="停止生成"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-paper transition duration-200 hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                 >
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </button>
-            )}
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                    fill="currentColor"
+                  >
+                    <rect x="7" y="7" width="10" height="10" rx="1.5" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!question.trim()}
+                  aria-label="发送"
+                  title="发送"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-paper transition duration-200 hover:bg-accent-dark disabled:cursor-not-allowed disabled:bg-ink-line disabled:text-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                  >
+                    <path d="M12 19V5M6 11l6-6 6 6" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
           <p className="mt-2 flex items-center justify-between gap-3 px-1 text-xs text-ink-mute">
             <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
@@ -630,6 +640,14 @@ export function ConversationPage() {
           </p>
         </form>
       </div>
+
+      <DeleteMessageDialog
+        conversationId={conversationId}
+        target={deleteTarget}
+        preview={deleteTarget ? pairQuestion(deleteTarget) : ""}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleMessageDeleted}
+      />
     </div>
   );
 }

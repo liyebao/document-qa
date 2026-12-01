@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SidebarSearch } from "../components/SidebarSearch";
+import { useAnswerStatuses, type AnswerStatus } from "./chatStreams";
 import {
   setThemeMode,
   toggleThemeMode,
@@ -104,6 +105,24 @@ function SettingsIcon() {
     >
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.46V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.46-.97H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 8.84 4.7h.08A1.6 1.6 0 0 0 9.9 3.24V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 .97 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08c.24.58.8.97 1.43.97H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5.97z" />
+    </svg>
+  );
+}
+
+function ModelIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={iconClass()}
+    >
+      <path d="m12 3 8 4v10l-8 4-8-4V7z" />
+      <path d="m4 7 8 4 8-4M12 11v10" />
     </svg>
   );
 }
@@ -369,9 +388,13 @@ export function Sidebar({
   onClose,
 }: Props) {
   const libraryActive = pathname === "/" || pathname.startsWith("/collections");
-  const settingsActive = pathname.startsWith("/settings");
+  const systemSettingsActive =
+    pathname === "/settings" || pathname.startsWith("/settings/system");
+  const modelSettingsActive = pathname.startsWith("/settings/models");
   const conversationCount = recent.items.length;
   const idPrefix = useId();
+  // 后台回答的状态标记：正在生成 / 已完成 / 失败，打开会话后自动消失。
+  const answerStatuses = useAnswerStatuses();
 
   // 折叠状态持久化：只记「哪些组被收起」，默认全展开，避免记忆把新组也藏起来。
   const [collapsedGroups, setCollapsedGroups] =
@@ -404,7 +427,18 @@ export function Sidebar({
   const collectionGroups = groupConversationsByCollection(recent.items);
   const navItems = [
     { to: "/", label: "资料库", active: libraryActive, Icon: LibraryIcon },
-    { to: "/settings/models", label: "设置", active: settingsActive, Icon: SettingsIcon },
+    {
+      to: "/settings/system",
+      label: "系统设置",
+      active: systemSettingsActive,
+      Icon: SettingsIcon,
+    },
+    {
+      to: "/settings/models",
+      label: "模型设置",
+      active: modelSettingsActive,
+      Icon: ModelIcon,
+    },
   ];
 
   const handleRenameSaved = (title: string) => {
@@ -753,6 +787,7 @@ export function Sidebar({
                 selectMode={selectMode}
                 selectedIds={selectedIds}
                 onToggleSelect={toggleSelected}
+                answerStatuses={answerStatuses}
               />
             ))
           )}
@@ -842,6 +877,8 @@ interface RecentSectionProps {
   selectMode: boolean;
   selectedIds: string[];
   onToggleSelect: (id: string) => void;
+  /** 会话 id → 后台回答状态；用于行尾的状态点。 */
+  answerStatuses: ReadonlyMap<string, AnswerStatus>;
 }
 
 /**
@@ -863,6 +900,7 @@ function RecentCollectionSection({
   selectMode,
   selectedIds,
   onToggleSelect,
+  answerStatuses,
 }: RecentSectionProps) {
   const safeKey = group.key.replace(/[^a-zA-Z0-9_-]/g, "-");
   const headerId = `${idPrefix}-group-${safeKey}`;
@@ -910,16 +948,18 @@ function RecentCollectionSection({
               const active = pathname === `/conversations/${item.id}`;
               const menuOpen = menuOpenId === item.id;
               const checked = selectedIds.includes(item.id);
+              const answerStatus = answerStatuses.get(item.id);
               const label = (
                 <span className="min-w-0 flex-1">
                   <span
-                    className={`block truncate text-ui-base font-medium ${
+                    className={`flex min-w-0 items-center gap-1.5 text-ui-base font-medium ${
                       !selectMode && active
                         ? "text-accent"
                         : "text-ink-soft group-hover:text-ink"
                     }`}
                   >
-                    {item.title}
+                    <span className="truncate">{item.title}</span>
+                    {answerStatus ? <AnswerBadge status={answerStatus} /> : null}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-ink-mute">
                     {formatActivityLabel(item, now)}
@@ -1008,5 +1048,32 @@ function RecentCollectionSection({
         </button>
       ) : null}
     </section>
+  );
+}
+
+const ANSWER_BADGE_TONES: Record<AnswerStatus, string> = {
+  streaming: "animate-pulse bg-accent",
+  done: "bg-jade",
+  error: "bg-vermilion",
+  stopped: "bg-ink-mute",
+};
+
+const ANSWER_BADGE_LABELS: Record<AnswerStatus, string> = {
+  streaming: "正在生成回答",
+  done: "回答已完成",
+  error: "回答失败",
+  stopped: "回答已停止",
+};
+
+/** 会话行尾的回答状态点；颜色 + 读屏文字表达状态，不额外占行高。 */
+function AnswerBadge({ status }: { status: AnswerStatus }) {
+  return (
+    <span className="flex shrink-0 items-center" title={ANSWER_BADGE_LABELS[status]}>
+      <span
+        aria-hidden="true"
+        className={`size-1.5 rounded-full ${ANSWER_BADGE_TONES[status]}`}
+      />
+      <span className="sr-only">{ANSWER_BADGE_LABELS[status]}</span>
+    </span>
   );
 }

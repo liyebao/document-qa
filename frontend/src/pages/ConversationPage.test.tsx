@@ -3,7 +3,8 @@ import { Simulate } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationDetail, MessageExchange } from "../api/types";
+import type { ConversationDetail, Message, MessageExchange } from "../api/types";
+import { clearAllAnswers, getAnswer } from "../app/chatStreams";
 import { notifyConversationRenamed } from "../app/recent";
 import { ConversationPage } from "./ConversationPage";
 
@@ -17,6 +18,7 @@ vi.mock("../api/client", () => ({ errorMessage: (error: unknown) => String(error
 vi.mock("../api/conversations", () => ({
   getConversation: (id: string) => api.getConversation(id),
   sendMessageStream: (...args: unknown[]) => api.sendMessageStream(...args),
+  deleteMessage: vi.fn(),
 }));
 vi.mock("../api/documents", () => ({
   listDocuments: (id: string) => api.listDocuments(id),
@@ -26,17 +28,8 @@ vi.mock("../components/ChatMessage", () => ({
     <p>{message.content}</p>
   ),
 }));
+vi.mock("../components/ChatModelPicker", () => ({ ChatModelPicker: () => null }));
 vi.mock("../components/RetrievalTrace", () => ({ RetrievalTrace: () => null }));
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 
 function detail(id: string, title = id): ConversationDetail {
   return {
@@ -47,6 +40,26 @@ function detail(id: string, title = id): ConversationDetail {
     messages: [],
   };
 }
+
+function message(id: string, role: Message["role"], content: string): Message {
+  return {
+    id,
+    role,
+    content,
+    status: "completed",
+    created_at: "2026-11-20T10:00:00Z",
+    citations: [],
+  };
+}
+
+function exchange(userContent: string, assistantContent: string): MessageExchange {
+  return {
+    user_message: message("user-1", "user", userContent),
+    assistant_message: message("assistant-1", "assistant", assistantContent),
+  };
+}
+
+type StreamHandlers = Parameters<typeof api.sendMessageStream>[3];
 
 let container: HTMLDivElement;
 let root: Root;
@@ -64,7 +77,40 @@ function Harness() {
 async function settle() {
   await act(async () => {
     await Promise.resolve();
+    await Promise.resolve();
   });
+}
+
+async function nextFrame() {
+  await act(async () => {
+    await new Promise<void>((resolve) =>
+      window.requestAnimationFrame(() => resolve()),
+    );
+  });
+}
+
+function typeQuestion(text: string) {
+  const textarea = container.querySelector("textarea")!;
+  const setValue = Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )!.set!;
+  act(() => {
+    setValue.call(textarea, text);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => Simulate.submit(container.querySelector("form")!));
+}
+
+function captureStream() {
+  const captured: { handlers: StreamHandlers; signal: AbortSignal }[] = [];
+  api.sendMessageStream.mockImplementation(
+    (_id, _text, _scope, handlers, options) => {
+      captured.push({ handlers, signal: options.signal });
+      return new Promise<void>(() => undefined);
+    },
+  );
+  return captured;
 }
 
 beforeEach(() => {
@@ -98,79 +144,73 @@ function renderPage() {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  clearAllAnswers();
   vi.unstubAllGlobals();
 });
 
-describe("ConversationPage request ownership", () => {
-  it("切换会话时取消旧 SSE，并忽略旧详情与流回调", async () => {
-    const firstA = deferred<ConversationDetail>();
-    const secondA = deferred<ConversationDetail>();
-    const B = deferred<ConversationDetail>();
-    api.getConversation
-      .mockReturnValueOnce(firstA.promise)
-      .mockReturnValueOnce(B.promise)
-      .mockReturnValueOnce(secondA.promise);
-
-    let handlers!: Parameters<typeof api.sendMessageStream>[3];
-    let signal!: AbortSignal;
-    api.sendMessageStream.mockImplementation(
-      (_id, _text, _scope, nextHandlers, options) => {
-        handlers = nextHandlers;
-        signal = options.signal;
-        return new Promise<void>(() => undefined);
-      },
-    );
+describe("ConversationPage background answers", () => {
+  it("切换页面不中止回答流，增量只出现在发起问题的会话里", async () => {
+    api.getConversation.mockImplementation((id: string) => Promise.resolve(detail(id)));
+    const captured = captureStream();
     renderPage();
-
-    act(() => navigate("/conversations/b"));
-    await act(async () => {
-      B.resolve(detail("b"));
-      await B.promise;
-    });
     await settle();
-    const textarea = container.querySelector("textarea")!;
-    const setValue = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    )!.set!;
-    act(() => {
-      setValue.call(textarea, "旧会话的问题");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => Simulate.submit(container.querySelector("form")!));
+    expect(container.querySelector("h1")?.textContent).toBe("a");
+
+    typeQuestion("问题 A");
+    expect(container.querySelector('button[aria-label="停止生成"]')).not.toBeNull();
+    expect(captured).toHaveLength(1);
+    expect(getAnswer("a")?.question).toBe("问题 A");
+
+    // 切到另一个会话：旧会话的流继续跑，不被中止。
+    act(() => navigate("/conversations/b"));
+    expect(captured[0].signal.aborted).toBe(false);
+    await settle();
+    expect(container.querySelector("h1")?.textContent).toBe("b");
+
+    act(() => captured[0].handlers.onDelta("增量一"));
+    await nextFrame();
+    expect(container.textContent).not.toContain("增量一");
+    expect(container.textContent).not.toContain("问题 A");
+
+    // 回到原会话：接上同一条流，问题与已有增量都还在。
+    act(() => navigate("/conversations/a"));
+    await settle();
+    expect(captured[0].signal.aborted).toBe(false);
+    expect(container.textContent).toContain("问题 A");
+    expect(container.textContent).toContain("增量一");
+
+    act(() => captured[0].handlers.onDelta("增量二"));
+    await nextFrame();
+    expect(container.textContent).toContain("增量一增量二");
+  });
+
+  it("回答结束后重新拉取落库消息，并清掉后台任务", async () => {
+    let detailA = detail("a");
+    api.getConversation.mockImplementation((id: string) =>
+      Promise.resolve(id === "a" ? detailA : detail(id)),
+    );
+    const captured = captureStream();
+    renderPage();
+    await settle();
+
+    typeQuestion("问题 A");
+    act(() => navigate("/conversations/b"));
+    await settle();
+
+    // 在别的页面回答完成：结果先留在后台任务里。
+    detailA = {
+      ...detail("a"),
+      messages: [message("user-1", "user", "问题 A"), message("assistant-1", "assistant", "完整回答")],
+    };
+    act(() => captured[0].handlers.onDone(exchange("问题 A", "完整回答")));
+    expect(getAnswer("a")?.status).toBe("done");
 
     act(() => navigate("/conversations/a"));
-    expect(signal.aborted).toBe(true);
-    expect(container.textContent).toContain("读取会话");
+    await settle();
+    await settle();
 
-    await act(async () => firstA.resolve(detail("a", "过期详情")));
-    expect(container.textContent).toContain("读取会话");
-    await act(async () => secondA.resolve(detail("a", "当前会话")));
-
-    const staleDone: MessageExchange = {
-      user_message: {
-        id: "old-user",
-        role: "user",
-        content: "旧消息",
-        status: "completed",
-        created_at: "",
-        citations: [],
-      },
-      assistant_message: {
-        id: "old-assistant",
-        role: "assistant",
-        content: "旧回答",
-        status: "completed",
-        created_at: "",
-        citations: [],
-      },
-    };
-    act(() => handlers.onDone(staleDone));
-    act(() => handlers.onDelta("旧增量"));
-
-    expect(container.querySelector("h1")?.textContent).toBe("当前会话");
-    expect(container.textContent).not.toContain("旧消息");
-    expect(container.textContent).not.toContain("旧增量");
+    expect(container.textContent).toContain("完整回答");
+    expect(getAnswer("a")).toBeUndefined();
   });
 
   it("只把当前会话的重命名通知应用到标题", async () => {
@@ -184,5 +224,37 @@ describe("ConversationPage request ownership", () => {
     expect(container.querySelector("h1")?.textContent).toBe("原标题");
     act(() => notifyConversationRenamed("a", "新标题"));
     expect(container.querySelector("h1")?.textContent).toBe("新标题");
+  });
+
+  it("输入内容变多时先增高，达到上限后改为内部滚动", async () => {
+    api.getConversation.mockResolvedValue(detail("a"));
+    renderPage();
+    await settle();
+
+    const textarea = container.querySelector("textarea")!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    let scrollHeight = 132;
+    Object.defineProperty(textarea, "scrollHeight", {
+      configurable: true,
+      get: () => scrollHeight,
+    });
+
+    act(() => {
+      setValue.call(textarea, "第一行\n第二行\n第三行\n第四行");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(textarea.style.height).toBe("132px");
+    expect(textarea.style.overflowY).toBe("hidden");
+
+    scrollHeight = 260;
+    act(() => {
+      setValue.call(textarea, "更多的内容\n".repeat(20));
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(textarea.style.height).toBe("200px");
+    expect(textarea.style.overflowY).toBe("auto");
   });
 });

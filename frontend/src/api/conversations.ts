@@ -31,6 +31,22 @@ export function deleteConversation(id: string): Promise<void> {
   return request<void>(`/conversations/${id}`, { method: "DELETE" });
 }
 
+/** 删除一问一答后，后端返回实际删掉的消息 id。 */
+export interface MessageDeletion {
+  deleted_message_ids: string[];
+}
+
+/** 删除一问一答（问题连同回答）；永久删除，不进入回收站。 */
+export function deleteMessage(
+  conversationId: string,
+  messageId: string,
+): Promise<MessageDeletion> {
+  return request<MessageDeletion>(
+    `/conversations/${conversationId}/messages/${messageId}`,
+    { method: "DELETE" },
+  );
+}
+
 interface StreamHandlers {
   onDelta: (text: string) => void;
   onRetrieval: (trace: RetrievalTraceData) => void;

@@ -1,5 +1,7 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Message } from "../api/types";
 import { toCitationLinks } from "../lib/citationMarkdown";
 import { ChatMessage } from "./ChatMessage";
@@ -145,5 +147,45 @@ describe("ChatMessage", () => {
   it("does not rewrite a citation marker that is already a link", () => {
     expect(toCitationLinks("见[1]")).toBe("见[1](cite:1)");
     expect(toCitationLinks("见[1](cite:1)")).toBe("见[1](cite:1)");
+  });
+
+  it("renders copy and delete as icon buttons with hover tips", () => {
+    const html = renderToStaticMarkup(
+      <ChatMessage message={ASSISTANT_MESSAGE} onDelete={() => undefined} />,
+    );
+
+    expect(html).toContain('aria-label="复制"');
+    expect(html).toContain('data-tip="复制"');
+    expect(html).toContain('aria-label="删除"');
+    expect(html).toContain('data-tip="删除"');
+  });
+
+  it("calls onDelete with the message when the delete icon is clicked", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const onDelete = vi.fn();
+    try {
+      act(() =>
+        root.render(
+          <ChatMessage
+            message={{ ...ASSISTANT_MESSAGE, role: "user" }}
+            onDelete={onDelete}
+          />,
+        ),
+      );
+      const button = container.querySelector('button[aria-label="删除"]');
+      expect(button).not.toBeNull();
+      act(() => {
+        button!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(onDelete).toHaveBeenCalledTimes(1);
+      expect(onDelete.mock.calls[0][0].id).toBe("message-1");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    }
   });
 });

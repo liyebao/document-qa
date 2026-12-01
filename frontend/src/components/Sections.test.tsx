@@ -109,6 +109,7 @@ describe("page sections", () => {
         ),
       );
 
+      expect(container.textContent).toContain("返回资料集列表");
       expect(container.textContent).toContain("毕业设计调研");
       expect(container.textContent).toContain("索引 v2");
       expect(container.textContent).toContain("重建索引");

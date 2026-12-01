@@ -11,7 +11,7 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
   return (
     <section className="surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
-        <div>
+        <div className="min-w-0">
           <p className="eyebrow">Conversations</p>
           <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
             问答会话
@@ -72,14 +72,14 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
               <button
                 type="button"
                 onClick={() => onDelete(conversation)}
-                className="row-action hover:text-vermilion"
+                className="row-action shrink-0 whitespace-nowrap hover:text-vermilion"
               >
                 删除
               </button>
               <Link
                 to={`/conversations/${conversation.id}`}
                 aria-label="打开会话"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-paper text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
               >
                 →
               </Link>

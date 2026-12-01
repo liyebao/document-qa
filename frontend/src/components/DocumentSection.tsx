@@ -40,7 +40,7 @@ export function DocumentSection({
   return (
     <section className="surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
-        <div>
+        <div className="min-w-0">
           <p className="eyebrow">Source files</p>
           <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
             资料文件

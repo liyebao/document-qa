@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { AnswerToast } from "../components/AnswerToast";
 import { PreviewProvider } from "../components/PreviewProvider";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { useRecentConversations } from "./recent";
@@ -226,6 +227,9 @@ export function AppLayout() {
         error={recent.error}
         onClose={closeNewConversation}
       />
+
+      {/* 后台回答结束的提醒：不管当前停在哪个页面都能收到。 */}
+      <AnswerToast />
     </div>
   );
 }

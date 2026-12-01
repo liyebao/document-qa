@@ -23,7 +23,7 @@ export function CollectionHeader({
         className="inline-flex items-center gap-2 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-ink-mute transition hover:text-accent"
       >
         <span aria-hidden="true">←</span>
-        All collections
+        返回资料集列表
       </Link>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
         <div className="min-w-0">

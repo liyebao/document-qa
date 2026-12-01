@@ -330,7 +330,7 @@ export function CollectionPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-5 animate-rise">
+    <div className="collection-canvas mx-auto w-full max-w-7xl space-y-5 animate-rise">
       <CollectionHeader
         collection={collection}
         documentCount={documents.length}
@@ -356,8 +356,7 @@ export function CollectionPage() {
         </p>
       )}
 
-      {/* 显式 minmax(0,…) 列宽：否则长文件名会把网格轨道撑宽，窄屏横向被裁掉。 */}
-      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="collection-grid min-w-0">
         <DocumentSection
           documents={documents}
           uploading={uploading}

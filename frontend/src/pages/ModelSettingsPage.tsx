@@ -7,15 +7,13 @@ import {
   testProvider,
 } from "../api/settings";
 import type { ModelProviderSettings } from "../api/types";
-import { AppearanceSettings } from "../components/AppearanceSettings";
-import { DisplayNameSettings } from "../components/DisplayNameSettings";
 import { ModelRoles } from "../components/ModelRoles";
 import { ProviderEditor } from "../components/ProviderEditor";
 import { SavedConfigList } from "../components/SavedConfigList";
 import { NOTICE_AUTO_CLOSE_MS } from "../lib/notice";
-import { useAppPreferences } from "../lib/preferences";
 
-export function SettingsPage() {
+/** 模型设置：只管理检索与回答所用的服务商，不再混入外观和称呼。 */
+export function ModelSettingsPage() {
   const [settings, setSettings] = useState<ModelProviderSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -108,29 +106,22 @@ export function SettingsPage() {
     }
   }
 
-  // 外观是纯前端偏好，不依赖后端配置：即使模型配置读取失败也照常显示。
-  const preferences = useAppPreferences();
-
   return (
-    <div className="mx-auto max-w-5xl animate-rise">
-      <header className="relative overflow-hidden border-b border-ink-line pb-8 pt-2">
+    <div className="mx-auto w-full max-w-5xl animate-rise">
+      <header className="relative overflow-hidden border-b border-ink-line pb-7 pt-2">
         <div
           className="absolute -right-16 -top-24 size-64 rounded-full border border-accent/10 shadow-[0_0_0_48px_rgb(var(--accent)/0.025)]"
           aria-hidden="true"
         />
-        <p className="eyebrow text-accent">Workspace preferences</p>
-        <h1 className="display-title mt-4 text-4xl sm:text-5xl">设置</h1>
+        <p className="eyebrow text-accent">Model services</p>
+        <h1 className="display-title mt-4 text-4xl sm:text-5xl">模型设置</h1>
         <p className="mt-4 max-w-2xl text-sm leading-7 text-ink-soft">
-          调整界面外观、个人称呼，并管理检索和回答模型。称呼与模型配置保存在本机服务，主题与字号只保存在当前浏览器。
+          配置检索和回答模型。资料入库时片段会发送给所选检索服务；提问时问题与检索片段会发送给所选回答服务。
         </p>
       </header>
 
-      <AppearanceSettings preferences={preferences} />
-      <DisplayNameSettings />
-
       {settings && (error || notice) ? (
         // 页面较长，测试结果吸附在顶部，避免用户滚到下方操作后还要往上翻。
-        // main 是滚动容器且已在移动端 header 下方，所以不需要额外让出 header 高度。
         <div className="sticky top-2 z-20 mt-4">
           <div
             role={error ? "alert" : "status"}
@@ -163,8 +154,8 @@ export function SettingsPage() {
         </p>
       ) : (
         <>
-          <div className="mt-8 flex items-baseline justify-between gap-3 border-b border-ink-line pb-2">
-            <h2 className="text-lg font-semibold text-ink">模型服务</h2>
+          <div className="mt-7 flex items-baseline justify-between gap-3 border-b border-ink-line pb-2">
+            <h3 className="text-lg font-semibold text-ink">模型服务</h3>
             <span className="text-sm text-ink-mute">检索与回答分别取用</span>
           </div>
 
