@@ -22,7 +22,11 @@ def _decode_key(raw: str) -> bytes:
 
 
 def _load_key(raw: str | None = None) -> bytes:
-    return _decode_key(raw if raw is not None else get_settings().credential_encryption_key)
+    if raw is not None:
+        return _decode_key(raw)
+    # 环境变量不可用时回退到 secrets/credential_key 文件，避免每次起服务
+    # 都要先手工导出 CREDENTIAL_ENCRYPTION_KEY。
+    return _decode_key(get_settings().resolve_credential_key())
 
 
 def encrypt_secret(

@@ -48,7 +48,9 @@ def require_collection(
 ) -> Collection:
     collection = db.scalar(
         select(Collection).where(
-            Collection.id == collection_id, Collection.user_id == user.id
+            Collection.id == collection_id,
+            Collection.user_id == user.id,
+            Collection.deleted_at.is_(None),
         )
     )
     if collection is None:
@@ -68,6 +70,7 @@ def require_document(
             Document.id == document_id,
             Document.deleted_at.is_(None),
             Collection.user_id == user.id,
+            Collection.deleted_at.is_(None),
         )
     )
     if document is None:
@@ -81,8 +84,13 @@ def require_conversation(
     db: Session = Depends(get_db),
 ) -> Conversation:
     conversation = db.scalar(
-        select(Conversation).where(
-            Conversation.id == conversation_id, Conversation.user_id == user.id
+        select(Conversation)
+        .join(Collection, Collection.id == Conversation.collection_id)
+        .where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user.id,
+            Conversation.deleted_at.is_(None),
+            Collection.deleted_at.is_(None),
         )
     )
     if conversation is None:

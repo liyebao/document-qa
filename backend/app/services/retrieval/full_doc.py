@@ -16,11 +16,14 @@ from app.models.document import DOCUMENT_STATUS_READY, Document
 
 # 只补命中过的文档，且限制总量，避免把整座资料库都塞进提示词。
 MAX_FULL_SCAN_CHUNKS = 60
-MAX_FULL_SCAN_CHARS = 24000
 
+# 「多少/几 + 量词」覆盖绝大多数计数问法（多少家、几个、几份、多少项……），
+# 只认「多少条」会漏掉「有多少家企业」这种换量词的说法。
+_MEASURE_WORDS = "个家名位项种份条张台件户只篇章节行"
 _FULL_SCAN_PATTERN = re.compile(
-    r"多少条|几条|条数|总共|共计|总数|一共|全部|所有|有哪些|"
-    r"最后一条|第一条|最高.{0,8}条|最低.{0,8}条|共.{0,4}页|多少页"
+    rf"多少\s*[{_MEASURE_WORDS}]|几\s*[{_MEASURE_WORDS}]|"
+    r"总数|数量|共计|总共|一共|合计|统计|总计|汇总|条数|"
+    r"全部|所有|有哪些|最后一条|第一条|最高.{0,8}条|最低.{0,8}条|共.{0,4}页|多少页"
 )
 
 

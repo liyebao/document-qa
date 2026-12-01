@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 
 trace_logger = logging.getLogger("retrieval_trace")
 
+#: 随消息落库的融合排名长度上限：够算 recall@10，又不会把 jsonb 撑大。
+_RANKING_LIMIT = 20
+
 
 def log_retrieval_trace(
     conversation: Conversation,
@@ -116,6 +119,27 @@ def build_retrieval_trace(agent: "DocumentQAAgent") -> dict:
             continue
         seen_documents.add(key)
         documents.append({"name": name, "location": location, "marker": item.index})
+
+    # 融合后的片段排名（不含正文与分数细节）：离线评测靠它算 recall@k / MRR，
+    # 只看最终引用的那几条无法判断「该召回的排第几」。
+    ranking: list[dict] = []
+    seen_chunks: set[str] = set()
+    for trace in agent.traces:
+        if trace.query_index < 0:  # 证据扩展产生的检索不计入排名
+            continue
+        for item in getattr(trace, "fused", None) or []:
+            chunk_id = item.get("chunk_id")
+            if not chunk_id or chunk_id in seen_chunks:
+                continue
+            seen_chunks.add(chunk_id)
+            ranking.append(
+                {"chunk_id": chunk_id, "document_name": item.get("document_name")}
+            )
+            if len(ranking) >= _RANKING_LIMIT:
+                break
+        if len(ranking) >= _RANKING_LIMIT:
+            break
+
     return {
         "queries": queries[:8],
         "documents": documents[:8],
@@ -123,4 +147,5 @@ def build_retrieval_trace(agent: "DocumentQAAgent") -> dict:
         "expanded": sum(1 for trace in agent.traces if trace.query_index < 0),
         "full_scan_chunks": getattr(agent, "full_scan_chunks", 0),
         "reference_chunks": getattr(agent, "reference_chunks", 0),
+        "ranking": ranking,
     }

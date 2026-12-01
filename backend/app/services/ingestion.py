@@ -34,7 +34,7 @@ from app.schemas.document import (
     DocumentPreviewBlock,
     DocumentPreviewOut,
 )
-from app.services import embeddings, storage
+from app.services import embeddings, locks, storage
 from app.services.chunking import chunk_blocks
 from app.services.locations import source_location
 from app.services.model_provider import get_user_config, preferred_embedding_config
@@ -49,10 +49,26 @@ _CHUNK_INSERT_BATCH = 200
 _TERM_INSERT_BATCH = 2000
 # 以「页」为单位的格式：一页一个标题、一个知识点，切块时按标题断开。
 _SLIDE_FORMATS = frozenset({"pptx", "ppt"})
+# 带显式标题标记的格式：解析出来却一个标题都没有，说明抽取丢了结构，要告警。
+_STRUCTURED_FORMATS = frozenset({"html", "htm", "md", "markdown", "epub"})
+# 结构化文本的标题切块下限：攒到约 400 token 就在小节边界断开。
+# 取 0 会把每个小标题切成碎块（实测 81 块里 31 块不足 120 字），
+# 取 min_tokens(800) 又会让整节并进上一块，小节名根本进不了检索文本
+# （实测「七步全景」在 23 个块里 0 个命中）。
+_STRUCTURED_HEADING_TOKENS = 400
 
 
 def _checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def _heading_split_tokens(file_format: str) -> int | None:
+    """按格式给「标题变化才切块」的门槛；None 表示沿用 min_tokens。"""
+    if file_format in _SLIDE_FORMATS:
+        return 0
+    if file_format in _STRUCTURED_FORMATS:
+        return _STRUCTURED_HEADING_TOKENS
+    return None
 
 
 def ensure_upload_size(size: int | None) -> None:
@@ -414,13 +430,11 @@ def retry_document(db: Session, document: Document) -> Document:
 
 
 def soft_delete_document(db: Session, document: Document) -> None:
+    """移入回收站：保留原文件与片段，恢复后无需重新解析。"""
     document.deleted_at = datetime.now(UTC)
     document.is_enabled = False
     document.is_current = False
-    # 引用快照保留在 citations 中，chunk_id 由外键置空；片段本身可以清理。
-    db.execute(delete(Chunk).where(Chunk.document_id == document.id))
     db.commit()
-    storage.delete_stored_file(str(storage.stored_path(document.storage_path)))
 
 
 def mark_stale_documents_failed() -> int:
@@ -536,6 +550,19 @@ def process_document(document_id: uuid.UUID) -> None:
 
 
 def _ingest_document(db: Session, document_id: uuid.UUID) -> None:
+    collection_id = db.scalar(
+        select(Document.collection_id).where(
+            Document.id == document_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if collection_id is None:
+        return
+    with locks.collection_index_lock(db, collection_id):
+        _ingest_document_locked(db, document_id)
+
+
+def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
     """解析 → 切片 → 向量化 → 入库 → 切换为可检索。"""
     settings = get_settings()
     document = db.get(Document, document_id)
@@ -559,13 +586,32 @@ def _ingest_document(db: Session, document_id: uuid.UUID) -> None:
         target_tokens=settings.chunk_target_tokens,
         min_tokens=settings.chunk_min_tokens,
         overlap_tokens=settings.chunk_overlap_tokens,
-        # 幻灯片一页就是一个知识点，按标题切块，不让两页拼进同一块。
-        heading_split_tokens=0 if document.format in _SLIDE_FORMATS else None,
+        # 幻灯片一页就是一个知识点，按标题切块，不让两页拼进同一块；
+        # HTML/Markdown/EPUB 有真实小节层级，攒到 400 token 就在小节边界断开。
+        heading_split_tokens=_heading_split_tokens(document.format),
         # 片段脱离原文后还要能自证归属：文档名进检索面包屑。
         document_title=document.filename,
     )
     if not chunks:
         raise ParseError("未生成有效文本片段")
+
+    # 入库自检：解析出标题却在切片后一个都不剩，检索就永远定位不到章节，
+    # 而文档状态仍然是 ready——这种静默丢失必须在日志里留痕。
+    block_headings = sum(1 for block in blocks if block.heading_path)
+    chunk_headings = sum(1 for chunk in chunks if chunk.heading_path)
+    if block_headings and not chunk_headings:
+        logger.warning(
+            "标题层级在切片阶段丢失 document_id=%s blocks=%d",
+            document.id,
+            block_headings,
+        )
+    elif document.format in _STRUCTURED_FORMATS and not chunk_headings:
+        logger.warning(
+            "文档未解析出任何标题层级，检索无法按章节定位 document_id=%s format=%s chunks=%d",
+            document.id,
+            document.format,
+            len(chunks),
+        )
 
     config = _resolve_embedding_config(db, collection)
     vectors = embeddings.embed_texts(config, [chunk.search_text for chunk in chunks])
@@ -632,6 +678,16 @@ def _ingest_document(db: Session, document_id: uuid.UUID) -> None:
     document.status = DOCUMENT_STATUS_READY
     document.failure_reason = None
     if document.supersedes_id is not None:
+        db.execute(
+            update(Document)
+            .where(
+                Document.collection_id == collection.id,
+                Document.supersedes_id == document.supersedes_id,
+                Document.is_current.is_(True),
+                Document.id != document.id,
+            )
+            .values(is_current=False)
+        )
         previous = db.get(Document, document.supersedes_id)
         if previous is not None and previous.deleted_at is None:
             previous.is_current = False

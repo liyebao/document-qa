@@ -149,3 +149,11 @@ def test_search_planned_queries_respects_disabled_setting(monkeypatch) -> None:
     agent.search_planned_queries(["第33条第3项"], {})
 
     assert calls == ["第33条第3项"]
+
+
+def test_topic_probe_detects_short_labels() -> None:
+    assert query_intent.is_topic_probe("七步全景")
+    assert query_intent.is_topic_probe("参会企业")
+    assert not query_intent.is_topic_probe("第71条说什么")
+    assert not query_intent.is_topic_probe("有多少家参会企业")
+    assert not query_intent.is_topic_probe("请列出本地知识库七步流程的全部环节")

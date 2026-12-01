@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "document-qa-backend"
 version = "0.1.0"
 description = "面向个人多文件资料的知识库问答系统后端"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.115.6",
     "uvicorn[standard]==0.34.0",
@@ -50,7 +50,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

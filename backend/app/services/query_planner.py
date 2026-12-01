@@ -12,6 +12,8 @@ from app.services import model_provider
 
 logger = logging.getLogger(__name__)
 
+MAX_QUERY_CHARS = 300
+
 _COMPOUND_MARKERS = ("分别", "各自", "以及", "同时", "对比", "比较", "异同", "分项", "哪些方面")
 _FOLLOW_UP_MARKERS = (
     "它",
@@ -44,7 +46,8 @@ PLANNER_SYSTEM_PROMPT = """你是检索问题整理器。根据最近对话，�
 1. 只补全指代和省略信息，不得添加用户没有表达的事实。
 2. 不得生成、放宽或覆盖任何权限、用户、资料集或过滤条件。
 3. 保持用户原始意图，不回答问题，只输出检索问题。
-4. 只输出 JSON，格式为 {"queries": ["问题1", "问题2"]}。"""
+4. 每条检索问题不超过 300 字；长问题按语义拆分，不得截断或遗漏子问题。
+5. 只输出 JSON，格式为 {"queries": ["问题1", "问题2"]}。"""
 
 
 def looks_compound(question: str) -> bool:
@@ -61,6 +64,11 @@ def looks_followup(question: str) -> bool:
     if not text or len(text) > 30:
         return False
     return any(marker in text for marker in _FOLLOW_UP_MARKERS)
+
+
+def history_for_question(question: str, history: list[Message]) -> list[Message]:
+    """独立新问题不与旧话题串联，只有省略式追问才携带会话历史。"""
+    return history if looks_followup(question) else []
 
 
 # 用户可能直接用文件名指代资料，扩展名列表需与 storage 支持的上传格式保持一致。
@@ -103,28 +111,78 @@ def extract_document_ids(
     return None
 
 
+def _hard_split(text: str, max_chars: int) -> list[str]:
+    parts: list[str] = []
+    while len(text) > max_chars:
+        window = text[:max_chars]
+        split_at = max(window.rfind("，"), window.rfind(","), window.rfind("、"))
+        if split_at < max_chars // 2:
+            split_at = max_chars
+        else:
+            split_at += 1
+        parts.append(text[:split_at])
+        text = text[split_at:]
+    if text:
+        parts.append(text)
+    return parts
+
+
+def split_long_query(question: str, max_chars: int = MAX_QUERY_CHARS) -> list[str]:
+    """按句子把长问题分组为检索查询，保留全部原文且不超出工具上限。"""
+    text = question.strip()
+    if len(text) <= max_chars:
+        return [text] if text else []
+    sentences = [item for item in re.split(r"(?<=[。！？!?；;\n])", text) if item]
+    queries: list[str] = []
+    current = ""
+    for sentence in sentences:
+        if len(sentence) > max_chars:
+            if current:
+                queries.append(current)
+                current = ""
+            queries.extend(_hard_split(sentence, max_chars))
+        elif current and len(current) + len(sentence) > max_chars:
+            queries.append(current)
+            current = sentence
+        else:
+            current += sentence
+    if current:
+        queries.append(current)
+    return queries
+
+
+def _fallback_queries(original: str) -> list[str]:
+    if len(original.strip()) > MAX_QUERY_CHARS:
+        return split_long_query(original)
+    return [original]
+
+
 def parse_queries(raw: str, original: str, max_queries: int = 4) -> list[str]:
-    """解析规划模型输出；任何异常都回退到原始问题。"""
+    """解析规划模型输出；异常或超长输出回退到确定性分组。"""
     start = raw.find("{")
     end = raw.rfind("}")
     if start < 0 or end <= start:
-        return [original]
+        return _fallback_queries(original)
     try:
         data = json.loads(raw[start : end + 1])
     except json.JSONDecodeError:
-        return [original]
+        return _fallback_queries(original)
     queries = data.get("queries") if isinstance(data, dict) else None
     if not isinstance(queries, list):
-        return [original]
+        return _fallback_queries(original)
+    if len(original.strip()) > MAX_QUERY_CHARS and any(
+        isinstance(item, str) and len(item.strip()) > MAX_QUERY_CHARS for item in queries
+    ):
+        return _fallback_queries(original)
     result: list[str] = []
     for item in queries:
         if not isinstance(item, str):
             continue
         query = item.strip()
-        if not query or len(query) > 300 or query in result:
+        if not query or len(query) > MAX_QUERY_CHARS or query in result:
             continue
         result.append(query)
-    return result[:max_queries] or [original]
+    return result[:max_queries] or _fallback_queries(original)
 
 
 def _format_history(history: list[Message]) -> str:
@@ -140,9 +198,13 @@ def plan_queries(
     history: list[Message],
     config: ModelProviderConfig | None,
 ) -> list[str]:
+    history = history_for_question(question, history)
+    is_long = len(question.strip()) > MAX_QUERY_CHARS
     if config is None:
-        return [question]
-    needs_planning = looks_compound(question) or (bool(history) and looks_followup(question))
+        return split_long_query(question) if is_long else [question]
+    needs_planning = (
+        is_long or looks_compound(question) or (bool(history) and looks_followup(question))
+    )
     if not needs_planning:
         return [question]
 
@@ -164,9 +226,9 @@ def plan_queries(
                 {"role": "user", "content": user_content},
             ],
             temperature=0,
-            max_tokens=300,
+            max_tokens=1200 if is_long else 300,
         )
     except AppError as exc:
         logger.warning("问题改写失败，回退到原始问题：%s", exc.message)
-        return [question]
+        return split_long_query(question) if is_long else [question]
     return parse_queries(raw, question)

@@ -35,13 +35,14 @@ def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return ip.is_global
 
 
-def _assert_public_host(hostname: str, port: int) -> None:
+def _assert_public_host(hostname: str, port: int) -> tuple[str, ...]:
     try:
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
     except OSError as exc:
         raise AppError("URL_UNREACHABLE", "无法解析该网址的域名", 422) from exc
     if not infos:
         raise AppError("URL_UNREACHABLE", "无法解析该网址的域名", 422)
+    addresses: list[str] = []
     for info in infos:
         address = str(info[4][0]).split("%", 1)[0]
         try:
@@ -50,9 +51,11 @@ def _assert_public_host(hostname: str, port: int) -> None:
             raise AppError("URL_FORBIDDEN", "网址解析结果不合法", 422) from exc
         if not _is_public_ip(ip):
             raise AppError("URL_FORBIDDEN", "该网址指向内网或保留地址，已拒绝抓取", 422)
+        addresses.append(str(ip))
+    return tuple(addresses)
 
 
-def validate_url(url: str) -> str:
+def _validated_target(url: str) -> tuple[str, str, int, tuple[str, ...]]:
     try:
         parsed = urlparse(url)
         port = parsed.port
@@ -67,31 +70,25 @@ def validate_url(url: str) -> str:
     hostname = parsed.hostname.lower()
     if hostname in {"localhost", "localhost.localdomain"}:
         raise AppError("URL_FORBIDDEN", "该网址指向本机地址，已拒绝抓取", 422)
-    _assert_public_host(hostname, port or (443 if parsed.scheme == "https" else 80))
-    return url
-
-
-def _assert_connected_peer(response: httpx.Response) -> None:
-    """连接建立后复核实际对端 IP，防止 DNS rebinding 绕过预解析校验。
-
-    httpcore 在 ``network_stream`` 扩展里暴露真实 socket 地址；拿不到时
-    保持原行为（至少预解析已校验），拿到就必须是公网地址。
-    """
-    stream = response.extensions.get("network_stream")
-    if stream is None:
-        return
     try:
-        address = stream.get_extra_info("server_addr")
-    except Exception:  # noqa: BLE001  不同 httpcore 版本实现有差异
-        return
-    if not address:
-        return
-    try:
-        ip = ipaddress.ip_address(str(address[0]).split("%", 1)[0])
-    except ValueError as exc:
-        raise AppError("URL_FORBIDDEN", "网页实际连接地址不合法", 422) from exc
-    if not ip.is_global:
-        raise AppError("URL_FORBIDDEN", "该网址实际连接到内网或保留地址，已拒绝抓取", 422)
+        hostname = hostname.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise AppError("INVALID_URL", "网址中的域名格式不正确", 422) from exc
+    effective_port = port or (443 if parsed.scheme == "https" else 80)
+    addresses = _assert_public_host(hostname, effective_port)
+    return url, hostname, effective_port, addresses
+
+
+def validate_url(url: str) -> str:
+    return _validated_target(url)[0]
+
+
+def _pinned_url(url: str, address: str) -> str:
+    """把连接目标固定为数字 IP；原主机另存于 Host 和 SNI。"""
+    parsed = urlparse(url)
+    host = f"[{address}]" if ":" in address else address
+    netloc = f"{host}:{parsed.port}" if parsed.port is not None else host
+    return parsed._replace(netloc=netloc).geturl()
 
 
 def _decode_html(data: bytes, declared: str | None) -> str:
@@ -140,41 +137,59 @@ def fetch_page(url: str) -> FetchedPage:
         raise AppError("INVALID_URL", "网址不能为空", 422)
 
     for _ in range(_MAX_REDIRECTS + 1):
-        target = validate_url(current)
-        try:
-            with httpx.Client(
-                timeout=_TIMEOUT,
-                follow_redirects=False,
-                trust_env=False,
-                headers={
-                    "User-Agent": _USER_AGENT,
-                    "Accept": "text/html,application/xhtml+xml",
-                    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
-                },
-            ) as client:
-                with client.stream("GET", target) as response:
-                    if response.status_code in {301, 302, 303, 307, 308}:
-                        location = response.headers.get("location")
-                        if not location:
-                            raise AppError("URL_FETCH_FAILED", "网页重定向缺少目标地址", 422)
-                        current = urljoin(target, location)
-                        continue
-                    if response.status_code != 200:
-                        raise AppError(
-                            "URL_FETCH_FAILED",
-                            f"网页返回状态码 {response.status_code}，无法导入",
-                            422,
-                        )
-                    content_type = response.headers.get("content-type", "").lower()
-                    if "html" not in content_type and "text/" not in content_type:
-                        raise AppError("URL_UNSUPPORTED", "该链接不是可解析的网页内容", 422)
-                    _assert_connected_peer(response)
-                    declared = response.charset_encoding
-                    html = _decode_html(_read_limited(response), declared)
-        except httpx.HTTPError as exc:
+        target, hostname, _port, addresses = _validated_target(current)
+        host_header = f"[{hostname}]" if ":" in hostname else hostname
+        if urlparse(target).port is not None:
+            host_header = f"{host_header}:{urlparse(target).port}"
+        redirect_to: str | None = None
+        fetched = False
+        last_error: httpx.HTTPError | None = None
+        for address in addresses:
+            # 数字 IP 不会触发第二次域名解析，从连接前即消除 DNS rebinding 窗口。
+            connect_url = _pinned_url(target, address)
+            try:
+                with httpx.Client(
+                    timeout=_TIMEOUT,
+                    follow_redirects=False,
+                    trust_env=False,
+                    headers={
+                        "Host": host_header,
+                        "User-Agent": _USER_AGENT,
+                        "Accept": "text/html,application/xhtml+xml",
+                        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
+                    },
+                ) as client:
+                    with client.stream(
+                        "GET", connect_url, extensions={"sni_hostname": hostname}
+                    ) as response:
+                        if response.status_code in {301, 302, 303, 307, 308}:
+                            location = response.headers.get("location")
+                            if not location:
+                                raise AppError("URL_FETCH_FAILED", "网页重定向缺少目标地址", 422)
+                            redirect_to = urljoin(target, location)
+                            break
+                        if response.status_code != 200:
+                            raise AppError(
+                                "URL_FETCH_FAILED",
+                                f"网页返回状态码 {response.status_code}，无法导入",
+                                422,
+                            )
+                        content_type = response.headers.get("content-type", "").lower()
+                        if "html" not in content_type and "text/" not in content_type:
+                            raise AppError("URL_UNSUPPORTED", "该链接不是可解析的网页内容", 422)
+                        declared = response.charset_encoding
+                        html = _decode_html(_read_limited(response), declared)
+                fetched = True
+                break
+            except httpx.HTTPError as exc:
+                last_error = exc
+        if redirect_to is not None:
+            current = redirect_to
+            continue
+        if not fetched:
             raise AppError(
                 "URL_UNREACHABLE", "抓取网页失败，请检查链接或稍后重试", 422
-            ) from exc
+            ) from last_error
 
         title = _extract_title(html)
         try:

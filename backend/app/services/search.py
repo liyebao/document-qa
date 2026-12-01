@@ -30,6 +30,8 @@ def _search_conversations(
         .join(Collection, Collection.id == Conversation.collection_id)
         .where(
             Conversation.user_id == user.id,
+            Conversation.deleted_at.is_(None),
+            Collection.deleted_at.is_(None),
             Conversation.title.ilike(_contains(term), escape="\\"),
         )
         .order_by(activity.desc(), Conversation.id.desc())
@@ -64,6 +66,7 @@ def _search_documents(db: Session, user: User, term: str, limit: int) -> list[Se
         .join(Collection, Collection.id == Document.collection_id)
         .where(
             Collection.user_id == user.id,
+            Collection.deleted_at.is_(None),
             Document.deleted_at.is_(None),
             Document.filename.ilike(_contains(term), escape="\\"),
         )
@@ -88,6 +91,7 @@ def _search_collections(db: Session, user: User, term: str, limit: int) -> list[
         select(Collection.id, Collection.name)
         .where(
             Collection.user_id == user.id,
+            Collection.deleted_at.is_(None),
             Collection.name.ilike(_contains(term), escape="\\"),
         )
         .order_by(Collection.created_at.desc(), Collection.id.desc())

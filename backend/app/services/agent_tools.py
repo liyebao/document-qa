@@ -11,13 +11,14 @@ from app.core.text_utils import normalize_query as _normalize_query
 from app.models.message import MESSAGE_ROLE_USER, Message
 from app.models.model_provider_config import ModelProviderConfig
 from app.services import model_provider
+from app.services.query_planner import MAX_QUERY_CHARS, history_for_question
 
 if TYPE_CHECKING:
     from app.services.agent import DocumentQAAgent
 
 logger = logging.getLogger(__name__)
 
-MAX_TOOL_QUERY_CHARS = 300
+MAX_TOOL_QUERY_CHARS = MAX_QUERY_CHARS
 SEARCH_TOOL_NAME = "search_documents"
 SEARCH_TOOL = {
     "type": "function",
@@ -104,7 +105,7 @@ def _run_tool_loop(
     }
 
     messages: list[dict] = [{"role": "system", "content": TOOL_PLANNER_PROMPT}]
-    for message in history[-4:]:
+    for message in history_for_question(question, history)[-4:]:
         messages.append(
             {
                 "role": "user" if message.role == MESSAGE_ROLE_USER else "assistant",
@@ -113,7 +114,7 @@ def _run_tool_loop(
         )
     user_content = f"用户问题：{question}"
     if len(planned_queries) > 1:
-        user_content += "\n需要分别检索的子问题：\n" + "\n".join(
+        user_content += "\n需要分别检索的查询：\n" + "\n".join(
             f"- {query}" for query in planned_queries
         )
     user_content += "\n\n请判断是否需要调用 search_documents；如果不需要，直接回复 READY。"

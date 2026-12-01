@@ -13,6 +13,7 @@ from html.parser import HTMLParser
 import trafilatura
 
 from app.services.parsers.base import TextBlock, normalize_text
+from app.services.parsers.tables import blocks_from_rows
 
 _SKIP_TAGS = frozenset(
     {
@@ -84,6 +85,13 @@ def decode_html(raw: bytes) -> str:
 
 
 class _BlockExtractor(HTMLParser):
+    """按文档顺序抽块：标题栈维护 heading_path，表格整块转 Markdown。
+
+    表格必须整块转换——逐行平铺成「营收 | 12%」会丢掉表头，模型与切片器都
+    认不出这是同一张表；这里把 ``<table>`` 收集成二维单元格后交给
+    ``blocks_from_rows``，与 xlsx/csv 走完全相同的表格规则。
+    """
+
     def __init__(self, heading_prefix: str = "") -> None:
         super().__init__(convert_charrefs=True)
         self._skip_depth = 0
@@ -91,22 +99,44 @@ class _BlockExtractor(HTMLParser):
         self._heading_text: list[str] = []
         self._buffer: list[str] = []
         self._stack: list[tuple[int, str]] = []
-        self._cells_in_row = 0
         self._prefix = [item for item in heading_prefix.split(" > ") if item]
         self.blocks: list[TextBlock] = []
+        self._table_depth = 0
+        self._rows: list[list[str]] = []
+        self._row: list[str] = []
+        self._cell: list[str] = []
+        self._in_cell = False
+
+    def _heading_path(self) -> str:
+        parts = [*self._prefix, *(title for _, title in self._stack)]
+        return " > ".join(part for part in parts if part)
 
     def _flush(self) -> None:
         content = normalize_text("".join(self._buffer))
         self._buffer.clear()
         if not content:
             return
-        parts = [*self._prefix, *(title for _, title in self._stack)]
-        self.blocks.append(
-            TextBlock(
-                text=content,
-                heading_path=" > ".join(part for part in parts if part),
+        self.blocks.append(TextBlock(text=content, heading_path=self._heading_path()))
+
+    def _close_cell(self) -> None:
+        if self._in_cell:
+            self._row.append(normalize_text("".join(self._cell)))
+        self._cell = []
+        self._in_cell = False
+
+    def _close_row(self) -> None:
+        self._close_cell()
+        if any(cell.strip() for cell in self._row):
+            self._rows.append(self._row)
+        self._row = []
+
+    def _emit_table(self) -> None:
+        self._close_row()
+        rows, self._rows = self._rows, []
+        if rows:
+            self.blocks.extend(
+                blocks_from_rows(rows, heading_path=self._heading_path())
             )
-        )
 
     def handle_starttag(self, tag: str, attrs) -> None:  # noqa: ARG002
         tag = tag.lower()
@@ -120,14 +150,20 @@ class _BlockExtractor(HTMLParser):
             self._heading_level = _HEADING_TAGS[tag]
             self._heading_text = []
             return
-        if tag in _CELL_TAGS:
-            if self._cells_in_row:
-                self._buffer.append(" | ")
-            self._cells_in_row += 1
-            return
-        if tag == "tr":
+        if tag == "table":
             self._flush()
-            self._cells_in_row = 0
+            self._table_depth += 1
+            if self._table_depth == 1:
+                self._rows, self._row, self._cell = [], [], []
+                self._in_cell = False
+            return
+        if self._table_depth:
+            if tag in _CELL_TAGS:
+                self._close_cell()
+                self._in_cell = True
+                self._cell = []
+            elif tag == "tr":
+                self._close_row()
             return
         if tag in _BLOCK_TAGS:
             self._flush()
@@ -140,6 +176,9 @@ class _BlockExtractor(HTMLParser):
             return
         if self._heading_level:
             self._heading_text.append(data)
+            return
+        if self._table_depth:
+            self._cell.append(data)
             return
         self._buffer.append(data)
 
@@ -160,11 +199,16 @@ class _BlockExtractor(HTMLParser):
             self._stack = [(lv, name) for lv, name in self._stack if lv < level]
             self._stack.append((level, title))
             return
-        if tag == "tr":
-            # 行结束时才收尾：按单元格 flush 会把一行表格拆成「营收」「| 12%」
-            # 多个块，列关系全丢。
-            self._flush()
-            self._cells_in_row = 0
+        if tag == "table" and self._table_depth:
+            self._table_depth -= 1
+            if not self._table_depth:
+                self._emit_table()
+            return
+        if self._table_depth:
+            if tag in _CELL_TAGS:
+                self._close_cell()
+            elif tag == "tr":
+                self._close_row()
             return
         if tag in _BLOCK_TAGS:
             self._flush()
@@ -172,6 +216,9 @@ class _BlockExtractor(HTMLParser):
     def close(self) -> None:
         super().close()
         self._flush()
+        if self._table_depth:
+            self._table_depth = 0
+            self._emit_table()
 
 
 def blocks_from_html(html: str, *, heading_prefix: str = "") -> list[TextBlock]:

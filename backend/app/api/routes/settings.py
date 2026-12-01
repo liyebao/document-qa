@@ -14,10 +14,29 @@ from app.schemas.settings import (
     ModelProviderSettingsOut,
     ProviderModelsOut,
     ProviderRoleRequest,
+    UserPreferencesOut,
+    UserPreferencesUpdate,
 )
-from app.services import model_provider
+from app.services import model_provider, preferences
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+
+@router.get("/preferences", response_model=UserPreferencesOut)
+def get_user_preferences(
+    user: User = Depends(get_current_user),
+) -> UserPreferencesOut:
+    return preferences.get_user_preferences(user)
+
+
+@router.patch("/preferences", response_model=UserPreferencesOut)
+def update_user_preferences(
+    payload: UserPreferencesUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(settings_rate_limit),
+) -> UserPreferencesOut:
+    return preferences.update_user_preferences(db, user, payload)
 
 
 @router.get("/model-providers", response_model=ModelProviderSettingsOut)

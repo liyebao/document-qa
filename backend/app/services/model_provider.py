@@ -148,6 +148,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
             "qwen3:8b",
             "qwen3:14b",
             "qwen3:32b",
+            "qwen3.5:4b",
             "deepseek-r1:8b",
             "deepseek-r1:14b",
             "llama3.3:70b",
@@ -584,6 +585,16 @@ def _auth_headers(api_key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
 
+def _connection_error(spec: ProviderSpec) -> str:
+    """连接失败时给可执行的提示：本地 Ollama 与云端服务商的排查方向不同。"""
+    if spec.key == "ollama":
+        return (
+            f"无法连接本地 Ollama（{spec.base_url}）：请确认 Ollama 已启动，"
+            "并已拉取当前使用的 Embedding / 对话模型"
+        )
+    return f"无法连接 {spec.label}，请检查网络后重试"
+
+
 def _post_json(spec: ProviderSpec, api_key: str, path: str, payload: dict) -> dict:
     settings = get_settings()
     url = f"{spec.base_url}{path}"
@@ -609,7 +620,7 @@ def _post_json(spec: ProviderSpec, api_key: str, path: str, payload: dict) -> di
                 _sleep_backoff(attempt)
                 continue
             raise AppError(
-                "MODEL_PROVIDER_ERROR", f"无法连接 {spec.label}，请检查网络后重试", 502
+                "MODEL_PROVIDER_ERROR", _connection_error(spec), 502
             ) from exc
 
         if response.status_code >= 400:
@@ -806,7 +817,7 @@ def chat_completion_stream(
                 _sleep_backoff(attempt)
                 continue
             raise AppError(
-                "MODEL_PROVIDER_ERROR", f"无法连接 {spec.label}，请检查网络后重试", 502
+                "MODEL_PROVIDER_ERROR", _connection_error(spec), 502
             ) from exc
 
         try:

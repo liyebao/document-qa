@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.secrets import read_secret
 from app.db.session import SessionLocal
@@ -20,6 +21,7 @@ from app.models.message import (
     Message,
 )
 from app.models.model_provider_config import ModelProviderConfig
+from app.models.user import User
 from app.schemas.conversation import CitationOut, MessageOut
 from app.services import model_provider, query_intent
 from app.services.agent import (  # noqa: F401  兼容原有测试与调用方
@@ -38,8 +40,15 @@ from app.services.agent_tools import (  # noqa: F401
 )
 from app.services.answer_checks import check_answer
 from app.services.citations import UNCITED_WARNING, validate_citations
-from app.services.query_planner import extract_document_ids, plan_queries
+from app.services.query_planner import (
+    MAX_QUERY_CHARS,
+    extract_document_ids,
+    history_for_question,
+    looks_compound,
+    plan_queries,
+)
 from app.services.retrieval.full_doc import needs_full_document
+from app.services.smalltalk import self_introduction_name, smalltalk_reply
 from app.services.trace import build_retrieval_trace, log_retrieval_trace
 
 __all__ = [
@@ -81,9 +90,25 @@ SYSTEM_PROMPT = """你是个人知识库问答助手。你只能依据用户提�
 19. 问题指向具体条号或章节（如「第十九条」「第71条第2项」「第3章」）时，资料集中可能有多份文件都含该编号：依据里出现几份文件就按文件分别作答并写明文件名，不要只答其中一份，也不要把不同文件的规定合并成一条结论。
 20. 依据标注「同文另见」时，表示同一内容在其它文件里也有；按规则 16 写来源时把这些文件一并列出，不要只写其中一个。
 21. 问题用「第2项」「第（二）项」「item 2」等不同写法指代同一条里的分项时，按序号对应理解：原文写「（二）」而问题写「第2项」属于同一种编号，不要因为写法不同就回答「资料中没有该项」。
-22. 问某一条或某一项时，只要该条/该项的原文出现在依据里，就先在结论中给出这部分内容；同条其它分项缺失属于资料缺口，放到「补充说明」里说明，不要因为整条不完整就把已能确认的内容也答成「无法确认」。"""
+22. 问某一条或某一项时，只要该条/该项的原文出现在依据里，就先在结论中给出这部分内容；同条其它分项缺失属于资料缺口，放到「补充说明」里说明，不要因为整条不完整就把已能确认的内容也答成「无法确认」。
+23. 依据里标注「文件统计」时，行数与去重数都是按原表格直接算出的确定值：问「多少家/多少个」优先用去重后的数字，问「多少条/多少行/多少项记录」用数据行数，并在结论里写明口径（按哪一列去重、合并单元格空值如何归属）；不要因为单元格为空、编号不连续或片段数少就改答「无法确认」。
+24. 同一会话内结论必须前后一致，但这条规则只适用于同一个明确主题：上文已经依据资料给出的内容，下文不得改口成「资料中没有」或「未给出」；当轮依据确实不足时，说明「本轮没有检索到该部分」，而不是否定上文结论。用户切换到新人物、新公司、新文件或新事件时，必须只依据当前问题与本轮资料回答，不得沿用上一轮实体。只有新依据明确推翻前文时才改变结论，并说明依据来自哪份资料。
+25. 不要整段重复上一轮已经说过的内容：追问时只讲新增部分或需要修正的部分；确需复述时压成一句「如上一轮所述」再接着讲新的。
+26. 依据包含表格时，优先用 Markdown 表格保持原有列对应关系，并在表头写清单位；不要只摘录一行来代替对整张表的回答。问某公司、某展位或某类别时，先筛选对应记录，再列全该范围内的行。
+27. 需要合计、总数、平均、最低、最高或分组统计时，先写明统计范围与口径，再给出结果和必要的计算过程；只能统计本轮资料中实际出现的记录，不得把检索片段数当成记录数。多行数据求和要逐项相加，平均值要同时说明总数与除数；缺失值不得当作 0。
+28. 金额、人数、比例、日期等数值必须沿用原文单位，需要换算时写明换算关系；原文是区间就保留区间，不得擅自改成单点值。
+29. 信息不足或指代不明时，先说明当前资料能确认什么、不能确认什么，再提出一个具体的补充线索问题（如完整名称、相关文件、事件或时间）；不要笼统建议联网，也不要让澄清问题替代已经能够回答的部分。"""
 
-INSUFFICIENT_TEXT = "当前资料无法确认。所选资料集中没有检索到与该问题相关的可用内容。"
+INSUFFICIENT_TEXT = (
+    "当前资料无法确认。未检索到能够回答该问题的原文。"
+    "可以补充更具体的线索，例如相关文件名、完整名称、事件或时间；"
+    "补充后我会继续在当前资料集中查找。"
+)
+# 短问题检索不到时先请用户补充，不能断言「资料中没有」——那会把澄清问题答成事实结论。
+SHORT_QUERY_INSUFFICIENT_TEXT = (
+    "问题比较短，按字面在资料里没有找到匹配内容。"
+    "可以补充一下你想问的具体方面，比如想看流程步骤、技术选型，还是某个环节的原因。"
+)
 
 # 回答按小节组织后，篇幅普遍超过 1200 token；预算不够会在最后一句被截断，
 # 用户看到的是一段没有结尾的答案，所以回答路径单独放宽预算。
@@ -237,13 +262,22 @@ def _save_failed(db: Session, conversation: Conversation) -> None:
         db.rollback()
 
 
+def _insufficient_text(question: str) -> str:
+    if len(question.strip()) <= get_settings().short_query_chars:
+        return SHORT_QUERY_INSUFFICIENT_TEXT
+    return INSUFFICIENT_TEXT
+
+
 def _save_insufficient(
-    db: Session, conversation: Conversation, trace: dict | None = None
+    db: Session,
+    conversation: Conversation,
+    trace: dict | None = None,
+    text: str = INSUFFICIENT_TEXT,
 ) -> AnswerResult:
     message = Message(
         conversation_id=conversation.id,
         role=MESSAGE_ROLE_ASSISTANT,
-        content=INSUFFICIENT_TEXT,
+        content=text,
         status=MESSAGE_STATUS_INSUFFICIENT,
         retrieval_trace=trace or {},
     )
@@ -251,6 +285,43 @@ def _save_insufficient(
     db.commit()
     db.refresh(message)
     return AnswerResult(message=message, citations=[])
+
+
+def _save_smalltalk(
+    db: Session, conversation: Conversation, text: str
+) -> AnswerResult:
+    message = Message(
+        conversation_id=conversation.id,
+        role=MESSAGE_ROLE_ASSISTANT,
+        content=text,
+        status=MESSAGE_STATUS_COMPLETED,
+        retrieval_trace={},
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    return AnswerResult(message=message, citations=[])
+
+
+def _smalltalk_context(
+    db: Session, conversation: Conversation, question: str, history: list[Message]
+) -> tuple[str | None, str | None]:
+    user = db.get(User, conversation.user_id)
+    display_name = user.display_name if user is not None else None
+    introduced_name = self_introduction_name(question)
+    if user is not None and introduced_name:
+        user.display_name = introduced_name
+        display_name = introduced_name
+    return smalltalk_reply(question, history, display_name), display_name
+
+
+def _answer_system_prompt(display_name: str | None) -> str:
+    if not display_name:
+        return SYSTEM_PROMPT
+    return (
+        f"{SYSTEM_PROMPT}\n\n用户希望你用「{display_name}」称呼他们。"
+        "日常交流可以自然使用这个称呼，不要把它当作知识库事实，也不要机械地每句重复。"
+    )
 
 
 def _message_payload(message: Message, citations: list[Citation]) -> dict:
@@ -320,6 +391,17 @@ def stream_answer(
             }
             return
 
+        smalltalk, display_name = _smalltalk_context(db, conversation, question, history)
+        if smalltalk:
+            result = _save_smalltalk(db, conversation, smalltalk)
+            persisted = True
+            yield {"event": "delta", "data": {"text": smalltalk}}
+            yield {
+                "event": "done",
+                "data": {"assistant_message": _message_payload(result.message, [])},
+            }
+            return
+
         start = time.perf_counter()
         embedding_config = _resolve_embedding_config(db, collection)
         chat_config = _resolve_chat_config(db, collection)
@@ -379,14 +461,19 @@ def stream_answer(
             _expand_evidence(agent, chat_config, question)
             if needs_full_document(question):
                 agent.expand_evidence_for_full_document()
+            elif query_intent.is_topic_probe(question) and agent.evidence:
+                agent.expand_evidence_for_full_document(
+                    document_ids=[agent.evidence[0].document.id]
+                )
             agent.fill_missing_references(question)
             coverage = agent.coverage(len(queries))
             retrieval_ms = (time.perf_counter() - start) * 1000
             display_trace = build_retrieval_trace(agent)
             yield {"event": "retrieval", "data": display_trace}
         except AppError as exc:
+            # 把可读原因写进消息：只回「检索失败」用户不知道是模型没启动还是网络问题。
             _save_assistant_message(
-                conversation_id, "检索失败，请稍后重试。", MESSAGE_STATUS_FAILED
+                conversation_id, exc.message or "检索失败，请稍后重试。", MESSAGE_STATUS_FAILED
             )
             persisted = True
             trace("failed", error=exc.code)
@@ -405,7 +492,9 @@ def stream_answer(
             return
 
         if not agent.evidence:
-            result = _save_insufficient(db, conversation, display_trace)
+            result = _save_insufficient(
+                db, conversation, display_trace, _insufficient_text(question)
+            )
             persisted = True
             trace(MESSAGE_STATUS_INSUFFICIENT)
             yield {
@@ -415,7 +504,7 @@ def stream_answer(
             return
 
         sub_question_note = ""
-        if len(queries) > 1:
+        if len(queries) > 1 and len(question) <= MAX_QUERY_CHARS and looks_compound(question):
             coverage_lines = ["\n请按编号分别回答以下问题："]
             for index, item in enumerate(queries):
                 state = "有对应资料" if coverage[index] else "没有对应资料，请说明无法确认"
@@ -424,8 +513,8 @@ def stream_answer(
         item_hint = query_intent.alignment_hint(question)
 
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            *_history_messages(history),
+            {"role": "system", "content": _answer_system_prompt(display_name)},
+            *_history_messages(history_for_question(question, history)),
             {
                 "role": "user",
                 "content": (
@@ -558,6 +647,10 @@ def answer_question(
     history: list[Message],
     document_scope: list[uuid.UUID] | None = None,
 ) -> AnswerResult:
+    smalltalk, display_name = _smalltalk_context(db, conversation, question, history)
+    if smalltalk:
+        return _save_smalltalk(db, conversation, smalltalk)
+
     start = time.perf_counter()
     embedding_config = _resolve_embedding_config(db, collection)
     chat_config = _resolve_chat_config(db, collection)
@@ -589,13 +682,19 @@ def answer_question(
         _expand_evidence(agent, chat_config, question)
         if needs_full_document(question):
             agent.expand_evidence_for_full_document()
+        elif query_intent.is_topic_probe(question) and agent.evidence:
+            agent.expand_evidence_for_full_document(
+                document_ids=[agent.evidence[0].document.id]
+            )
         agent.fill_missing_references(question)
         coverage = agent.coverage(len(queries))
         retrieval_ms = (time.perf_counter() - start) * 1000
         display_trace = build_retrieval_trace(agent)
 
         if not agent.evidence:
-            result = _save_insufficient(db, conversation, display_trace)
+            result = _save_insufficient(
+                db, conversation, display_trace, _insufficient_text(question)
+            )
             log_retrieval_trace(
                 conversation,
                 collection,
@@ -620,7 +719,7 @@ def answer_question(
             return result
 
         sub_question_note = ""
-        if len(queries) > 1:
+        if len(queries) > 1 and len(question) <= MAX_QUERY_CHARS and looks_compound(question):
             coverage_lines = ["\n请按编号分别回答以下问题："]
             for index, item in enumerate(queries):
                 state = "有对应资料" if coverage[index] else "没有对应资料，请说明无法确认"
@@ -631,8 +730,8 @@ def answer_question(
         answer = _chat(
             chat_config,
             [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                *_history_messages(history),
+                {"role": "system", "content": _answer_system_prompt(display_name)},
+                *_history_messages(history_for_question(question, history)),
                 {
                     "role": "user",
                     "content": (

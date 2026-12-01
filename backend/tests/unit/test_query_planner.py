@@ -1,10 +1,15 @@
+from types import SimpleNamespace
 from uuid import UUID
 
+from app.core.errors import AppError
 from app.services.query_planner import (
     extract_document_ids,
+    history_for_question,
     looks_compound,
     looks_followup,
     parse_queries,
+    plan_queries,
+    split_long_query,
 )
 
 DOC_A = UUID("00000000-0000-0000-0000-0000000000a1")
@@ -73,3 +78,120 @@ def test_looks_followup_detects_pronouns() -> None:
 def test_looks_followup_skips_long_self_contained_question() -> None:
     question = "这个项目在进度、成本、质量和人员方面存在哪些主要风险以及分别有哪些应对措施？"
     assert not looks_followup(question)
+
+
+def test_history_for_question_drops_previous_topic_for_standalone_question() -> None:
+    history = [
+        SimpleNamespace(role="user", content="诗人甲是谁？"),
+        SimpleNamespace(role="assistant", content="当前资料无法确认。"),
+    ]
+
+    assert history_for_question("七步全景", history) == []
+    assert history_for_question("诗人甲是谁？", history) == []
+
+
+def test_history_for_question_keeps_context_for_followup() -> None:
+    history = [SimpleNamespace(role="user", content="诗人甲是谁？")]
+
+    assert history_for_question("它生活在哪个朝代？", history) == history
+    assert history_for_question("这个人物还有哪些作品？", history) == history
+    assert history_for_question("", history) == []
+
+
+def test_split_long_query_packs_sentences_without_losing_text() -> None:
+    question = ("甲" * 140 + "。") * 3
+
+    queries = split_long_query(question)
+
+    assert len(queries) == 2
+    assert all(len(query) <= 300 for query in queries)
+    assert "".join(queries) == question
+
+
+def test_split_long_query_handles_single_oversized_sentence() -> None:
+    question = "甲" * 650
+
+    queries = split_long_query(question)
+
+    assert [len(query) for query in queries] == [300, 300, 50]
+    assert "".join(queries) == question
+
+
+def test_parse_queries_splits_long_original_when_planning_output_is_invalid() -> None:
+    question = "甲" * 650
+
+    assert parse_queries("不是 JSON", question) == split_long_query(question)
+    assert parse_queries('{"queries": ["' + "乙" * 301 + '"]}', question) == split_long_query(
+        question
+    )
+
+
+def test_plan_queries_plans_long_question_without_followup_markers(monkeypatch) -> None:
+    question = "甲" * 301
+    config = SimpleNamespace(
+        provider_key="openai",
+        api_key_ciphertext=b"ciphertext",
+        key_version=1,
+        chat_model="test-model",
+    )
+    captured: dict = {}
+
+    def fake_chat(_spec, _key, _model, messages, **kwargs):
+        captured.update(messages=messages, kwargs=kwargs)
+        return '{"queries": ["第一部分", "第二部分"]}'
+
+    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
+    monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
+
+    assert plan_queries(question, [], config) == ["第一部分", "第二部分"]
+    assert captured["kwargs"]["max_tokens"] >= 1000
+    assert "不超过 300 字" in captured["messages"][0]["content"]
+
+
+def test_plan_queries_splits_long_question_without_model_config() -> None:
+    question = "甲" * 650
+
+    assert plan_queries(question, [], None) == split_long_query(question)
+
+
+def test_plan_queries_splits_long_question_when_planning_fails(monkeypatch) -> None:
+    question = "甲" * 650
+    config = SimpleNamespace(
+        provider_key="openai",
+        api_key_ciphertext=b"ciphertext",
+        key_version=1,
+        chat_model="test-model",
+    )
+
+    def fake_chat(*_args, **_kwargs):
+        raise AppError("MODEL_UNAVAILABLE", "模型不可用")
+
+    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
+    monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
+
+    assert plan_queries(question, [], config) == split_long_query(question)
+
+
+def test_plan_queries_does_not_leak_history_into_compound_question(monkeypatch) -> None:
+    question = "诗人甲和诗人乙分别是谁？"
+    history = [SimpleNamespace(role="user", content="东莞市某某光学科技股份有限公司招聘岗位")]
+    config = SimpleNamespace(
+        provider_key="openai",
+        api_key_ciphertext=b"ciphertext",
+        key_version=1,
+        chat_model="test-model",
+    )
+    captured: list[dict] = []
+
+    def fake_chat(_spec, _key, _model, messages, **_kwargs):
+        captured.extend(messages)
+        return '{"queries": ["诗人甲是谁", "诗人乙是谁"]}'
+
+    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
+    monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
+
+    assert plan_queries(question, history, config) == ["诗人甲是谁", "诗人乙是谁"]
+    assert "某某光学" not in "\n".join(message["content"] for message in captured)

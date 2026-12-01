@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from app.services.parsers.base import ParseError
+from app.services.parsers.epub import _UnzipBudget
 
 # iframe 内无法复用 Tailwind，样式内联在文档里，配色与主站保持一致。
 _STYLE = """
@@ -200,22 +201,23 @@ def render_csv(path: Path) -> str:
 def render_epub(path: Path) -> str:
     """EPUB 按章取正文；只做纯文本呈现，不还原排版。"""
     parts: list[str] = []
-    with zipfile.ZipFile(path) as archive:
-        names = [name for name in archive.namelist() if name.lower().endswith(".xhtml")]
-        for name in sorted(names)[:50]:
-            try:
-                chapter = archive.read(name).decode("utf-8", errors="ignore")
-            except (KeyError, zipfile.BadZipFile):
-                continue
-            text = html.unescape(
-                "".join(
-                    char
-                    for char in chapter
-                    if char not in "<>"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [name for name in archive.namelist() if name.lower().endswith(".xhtml")]
+            budget = _UnzipBudget()
+            for name in sorted(names)[:50]:
+                chapter = budget.read(archive, name).decode("utf-8", errors="ignore")
+                text = html.unescape(
+                    "".join(
+                        char
+                        for char in chapter
+                        if char not in "<>"
+                    )
                 )
-            )
-            if text.strip():
-                parts.append(f"<section class='sheet'><pre>{html.escape(text.strip())}</pre></section>")
+                if text.strip():
+                    parts.append(f"<section class='sheet'><pre>{html.escape(text.strip())}</pre></section>")
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
+        raise ParseError("EPUB 文件损坏、加密或格式不受支持，无法预览") from exc
     return _page(path.stem, "".join(parts) or "<p class='label'>（未能提取正文）</p>")
 
 

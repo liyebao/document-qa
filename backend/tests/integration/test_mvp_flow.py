@@ -56,7 +56,7 @@ def _clean_user_data(client):
         connection.execute(
             text(
                 "UPDATE users SET preferred_embedding_provider = NULL, "
-                "preferred_chat_provider = NULL"
+                "preferred_chat_provider = NULL, display_name = NULL"
             )
         )
     for limiter in (
@@ -501,6 +501,28 @@ def test_failed_answer_is_recorded_in_history(client: TestClient, monkeypatch) -
     ).json()
     assert [message["role"] for message in detail["messages"]] == ["user", "assistant"]
     assert detail["messages"][1]["status"] == "failed"
+
+
+def test_display_name_preferences_persist_and_can_be_cleared(client: TestClient) -> None:
+    headers = _headers(_register(client, f"display-name-{uuid.uuid4().hex[:8]}@example.com"))
+
+    saved = client.patch(
+        "/api/settings/preferences", json={"display_name": "  测试用户甲  "}, headers=headers
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["display_name"] == "测试用户甲"
+    assert client.get("/api/settings/preferences", headers=headers).json()["display_name"] == "测试用户甲"
+
+    invalid = client.patch(
+        "/api/settings/preferences", json={"display_name": "宝" * 21}, headers=headers
+    )
+    assert invalid.status_code == 422
+
+    cleared = client.patch(
+        "/api/settings/preferences", json={"display_name": ""}, headers=headers
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["display_name"] is None
 
 
 def test_saving_provider_sets_requested_role(client: TestClient) -> None:

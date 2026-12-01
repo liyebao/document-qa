@@ -48,6 +48,29 @@ def test_docx_extracts_heading_path_and_paragraphs() -> None:
     assert blocks[0].heading_path == "项目风险"
 
 
+def test_docx_table_uses_markdown_blocks_and_keeps_heading_path() -> None:
+    document = DocxDocument()
+    document.add_heading("第三章 预算", level=1)
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "项目|说明"
+    table.cell(0, 1).text = "预算\n（万元）"
+    table.cell(1, 0).text = "研发"
+    table.cell(1, 1).text = "100"
+    buffer = BytesIO()
+    document.save(buffer)
+
+    blocks = parse_docx(buffer.getvalue())
+
+    assert len(blocks) == 1
+    assert blocks[0].kind == "table"
+    assert blocks[0].heading_path == "第三章 预算"
+    assert blocks[0].text.splitlines() == [
+        r"| 项目\|说明 | 预算 （万元） |",
+        "| --- | --- |",
+        "| 研发 | 100 |",
+    ]
+
+
 def test_invalid_documents_raise_parse_error() -> None:
     with pytest.raises(ParseError):
         parse_pdf(b"not a pdf")

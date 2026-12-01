@@ -22,6 +22,10 @@ KIND_CONTENT = "content"
 KIND_UNKNOWN = "unknown"
 
 # 同一意图在不同说法里的关键词；中英文混用也归到同一类。
+# 与 full_doc 的计数识别保持同一口径：换量词也还是计数问题。
+_MEASURE_WORDS = "个家名位项种份条张台件户只篇章节行"
+_COUNT_PATTERN = re.compile(rf"多少\s*[{_MEASURE_WORDS}]|几\s*[{_MEASURE_WORDS}]")
+
 _COUNT_MARKERS = (
     "多少条",
     "几条",
@@ -103,7 +107,7 @@ def _classify(
     lowered = text.casefold()
     if any(marker in lowered for marker in _LAST_MARKERS):
         return KIND_LAST
-    if any(marker in lowered for marker in _COUNT_MARKERS):
+    if _COUNT_PATTERN.search(text) or any(marker in lowered for marker in _COUNT_MARKERS):
         return KIND_COUNT
     # 点名了具体编号时，问的就是这一条的内容，哪怕句子里出现「有哪些」。
     if references or items:
@@ -191,4 +195,21 @@ def alignment_hint(question: str) -> str:
         "\n\n编号说明（用于对齐写法，不是资料内容）："
         + "；".join(notes)
         + "。不要因为写法不同就判定资料中没有该项。"
+    )
+
+
+def is_topic_probe(question: str) -> bool:
+    """短主题词问题：没有编号、没有数量，只给了一个题目。
+
+    这类问法往往是文档里的标题或栏目名，用户用词和原文用词未必一致，
+    单靠模型临时想检索词很容易漏掉整段，应该用原文做确定性兜底。
+    """
+    text = normalize_text(question)
+    if not text or len(text) > 12:
+        return False
+    intent = understand(text)
+    return (
+        intent.kind == KIND_UNKNOWN
+        and not intent.references
+        and not intent.items
     )

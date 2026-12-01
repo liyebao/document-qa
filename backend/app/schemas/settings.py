@@ -5,6 +5,26 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+class UserPreferencesOut(BaseModel):
+    display_name: str | None = None
+
+
+class UserPreferencesUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=20)
+
+    @field_validator("display_name")
+    @classmethod
+    def _normalize_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if any(ord(character) < 32 or ord(character) == 127 for character in value):
+            raise ValueError("称呼不能包含控制字符")
+        return value
+
+
 class ProviderInfo(BaseModel):
     key: str
     label: str

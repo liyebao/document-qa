@@ -18,6 +18,7 @@ class User(Base):
     # 检索与回答可以分别使用不同服务商；为空时回退到最近更新的配置。
     preferred_embedding_provider: Mapped[str | None] = mapped_column(String(50))
     preferred_chat_provider: Mapped[str | None] = mapped_column(String(50))
+    display_name: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

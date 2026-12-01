@@ -16,9 +16,24 @@ def _chunk(page_start: int | None, page_end: int | None = None, heading_path: st
 def test_build_retrieval_trace_dedupes_queries_and_documents() -> None:
     agent = SimpleNamespace(
         traces=[
-            SimpleNamespace(query="  七步全景 ", query_index=0),
-            SimpleNamespace(query="七步全景", query_index=-1),
-            SimpleNamespace(query="检索策略", query_index=1),
+            SimpleNamespace(
+                query="  七步全景 ",
+                query_index=0,
+                fused=[
+                    {"chunk_id": "c1", "document_name": "资料A.pdf"},
+                    {"chunk_id": "c2", "document_name": "资料B.docx"},
+                ],
+            ),
+            SimpleNamespace(
+                query="七步全景",
+                query_index=-1,
+                fused=[{"chunk_id": "c3", "document_name": "扩展命中的.pdf"}],
+            ),
+            SimpleNamespace(
+                query="检索策略",
+                query_index=1,
+                fused=[{"chunk_id": "c2", "document_name": "资料B.docx"}],
+            ),
         ],
         evidence=[
             SimpleNamespace(
@@ -48,6 +63,11 @@ def test_build_retrieval_trace_dedupes_queries_and_documents() -> None:
     assert payload["documents"] == [
         {"name": "资料A.pdf", "location": "第 1–2 页", "marker": 1},
         {"name": "资料B.docx", "location": "2.1 风险", "marker": 3},
+    ]
+    # 排名按首次出现顺序去重，且不包含证据扩展（query_index < 0）产生的检索。
+    assert payload["ranking"] == [
+        {"chunk_id": "c1", "document_name": "资料A.pdf"},
+        {"chunk_id": "c2", "document_name": "资料B.docx"},
     ]
 
 

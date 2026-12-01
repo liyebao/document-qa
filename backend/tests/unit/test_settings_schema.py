@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from app.schemas.collection import CollectionCreate
 from app.schemas.conversation import ConversationCreate, MessageCreate
-from app.schemas.settings import ModelProviderConfigCreate
+from app.schemas.settings import ModelProviderConfigCreate, UserPreferencesUpdate
 from app.services.model_provider import PROVIDERS, _chat_payload
 
 
@@ -88,6 +88,16 @@ def test_provider_payload_strips_whitespace() -> None:
     assert payload.api_key is None
     assert payload.embedding_model == "text-embedding-3-small"
     assert payload.chat_model == "gpt-4o-mini"
+
+
+def test_display_name_preferences_are_normalized_and_cleared() -> None:
+    assert UserPreferencesUpdate(display_name="  测试用户甲  ").display_name == "测试用户甲"
+    assert UserPreferencesUpdate(display_name="   ").display_name is None
+    assert UserPreferencesUpdate(display_name=None).display_name is None
+    with pytest.raises(ValidationError):
+        UserPreferencesUpdate(display_name="宝" * 21)
+    with pytest.raises(ValidationError):
+        UserPreferencesUpdate(display_name="大\n宝")
 
 
 def test_blank_collection_name_is_rejected() -> None:

@@ -4,7 +4,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -15,9 +15,9 @@ from app.models.chunk import Chunk
 from app.models.collection import Collection
 from app.models.document import DOCUMENT_STATUS_READY, Document
 from app.models.model_provider_config import ModelProviderConfig
-from app.services import embeddings, model_provider, query_intent
+from app.services import embeddings, model_provider, query_intent, storage
 from app.services.locations import source_location
-from app.services.retrieval import full_doc, reference_fill
+from app.services.retrieval import full_doc, reference_fill, table_stats
 from app.services.retrieval.bm25 import bm25_search
 from app.services.retrieval.diversity import mmr_select
 from app.services.retrieval.expansion import build_expansion_prompt, parse_terms
@@ -173,6 +173,8 @@ class DocumentQAAgent:
         self.expansion_rounds = 0
         self.expansion_queries = 0
         self.full_scan_chunks = 0
+        # 表格行数等确定性统计：按文档挂在上下文的对应依据上。
+        self.table_stats: dict[uuid.UUID, str] = {}
         self.reference_chunks = 0
         self.evidence: list[EvidenceItem] = []
         self.traces: list[SearchTrace] = []
@@ -298,9 +300,12 @@ class DocumentQAAgent:
         """
         settings = get_settings()
         for index, query in enumerate(queries):
+            # 极短查询（「七步」「7部」）本身不足以支撑多路改写：扩写只会把它
+            # 引到别处（把「7部」扩成审计日志列名），所以原样只检索一次。
+            too_short = len(query.strip()) <= getattr(settings, "short_query_chars", 4)
             variants = (
                 query_intent.expand_queries(query, limit=settings.query_variants_max)
-                if settings.query_variants_enabled
+                if settings.query_variants_enabled and not too_short
                 else [query]
             )
             for text in variants:
@@ -328,7 +333,7 @@ class DocumentQAAgent:
         """对所有子问题的召回统一做 RRF，再按策略重排并做多样性选择。"""
         settings = get_settings()
         fused = rrf_fuse(self._ranked_lists, k=settings.rrf_k)
-        candidates = fused[: settings.rerank_candidates]
+        candidates = self._filter_document_noise(fused)[: settings.rerank_candidates]
 
         if candidates:
             reranked = self._apply_rerank(candidates)
@@ -392,6 +397,47 @@ class DocumentQAAgent:
         if all(scores.get(chunk_id, 0.0) <= 0.0 for chunk_id, _ in ordered):
             return []
         return ordered
+
+    def _filter_document_noise(
+        self, candidates: list[tuple[uuid.UUID, float]]
+    ) -> list[tuple[uuid.UUID, float]]:
+        """剔除「明显无关文档」的召回。
+
+        词面命中会把完全不相干的文档拖进来（问七步流程却召回审计日志的列名）。
+        这里按文档的最高向量相似度做一次收口：某文档比全局最好的文档低出
+        ``evidence_document_margin`` 就不参与本轮证据。没有向量分数的候选
+        （纯关键词命中）无法判断，保留。
+        """
+        settings = get_settings()
+        if len(candidates) < 2 or not self.vector_scores:
+            return candidates
+        best_by_document: dict[uuid.UUID, float] = {}
+        for chunk_id, _ in candidates:
+            entry = self._chunks.get(chunk_id)
+            score = self.vector_scores.get(chunk_id)
+            if entry is None or score is None:
+                continue
+            document_id = entry[1].id
+            best_by_document[document_id] = max(
+                best_by_document.get(document_id, 0.0), score
+            )
+        if len(best_by_document) < 2:
+            return candidates
+        floor = max(best_by_document.values()) - settings.evidence_document_margin
+        dropped = {
+            document_id
+            for document_id, score in best_by_document.items()
+            if score < floor
+        }
+        if not dropped:
+            return candidates
+        kept = [
+            (chunk_id, score)
+            for chunk_id, score in candidates
+            if (entry := self._chunks.get(chunk_id)) is None
+            or entry[1].id not in dropped
+        ]
+        return kept or candidates
 
     def _apply_diversity(
         self, candidates: list[tuple[uuid.UUID, float]]
@@ -571,10 +617,16 @@ class DocumentQAAgent:
         self.expansion_queries += len(executed)
         return executed
 
-    def expand_evidence_for_full_document(self) -> int:
-        """补齐命中文档的原文序列，供计数/全量类问题核对首尾与缺口。"""
+    def expand_evidence_for_full_document(
+        self, document_ids: list[uuid.UUID] | None = None
+    ) -> int:
+        """补齐命中文档的原文序列，供计数/全量类问题核对首尾与缺口。
+
+        短主题词问题只扫排名最高的那一份，避免无关文档把上下文撑满。
+        """
         settings = get_settings()
-        document_ids = list(dict.fromkeys(item.document.id for item in self.evidence))
+        if document_ids is None:
+            document_ids = list(dict.fromkeys(item.document.id for item in self.evidence))
         rows = full_doc.fetch_document_chunks(
             self.db,
             collection_id=self.collection.id,
@@ -613,8 +665,24 @@ class DocumentQAAgent:
                 by_fingerprint[chunk.fingerprint] = item
             total_chars += length
             added += 1
+        self._collect_table_stats(document_ids)
         self.full_scan_chunks += added
         return added
+
+    def _collect_table_stats(self, document_ids: list[uuid.UUID]) -> None:
+        """表格类文档直接算行数：计数问题不该靠模型从片段里目测。"""
+        seen: list[Document] = []
+        for item in self.evidence:
+            if item.document.id in document_ids and item.document not in seen:
+                seen.append(item.document)
+        for document in seen:
+            if len(self.table_stats) >= table_stats.MAX_STATS_DOCUMENTS:
+                break
+            note = table_stats.summarize(
+                storage.stored_path(document.storage_path), document.format
+            )
+            if note:
+                self.table_stats[document.id] = note
 
     def fill_missing_references(self, question: str) -> int:
         """问题点名结构编号时，把证据里缺失的编号原文补齐。
@@ -783,12 +851,68 @@ class DocumentQAAgent:
             covered.update(item.query_indices)
         return [index in covered for index in range(query_count)]
 
+    def _neighbor_texts(self) -> dict[tuple[uuid.UUID, int], str]:
+        """给过短的命中片段补上同文件相邻片段（Small-to-Big）。
+
+        表格首行、条文引导句这类片段单独送进模型时读不出上下文：表头没有表体、
+        「下列情形之一：」没有分项。这里只对短于 ``neighbor_context_min_chars``
+        的片段补一次下一段（没有下一段再补上一段），并限制补入字数。
+        """
+        settings = get_settings()
+        if self.db is None or not getattr(settings, "neighbor_context_enabled", False):
+            return {}
+        min_chars = getattr(settings, "neighbor_context_min_chars", 300)
+        limit = getattr(settings, "neighbor_context_chars", 500)
+        targets = [
+            (item.document.id, item.chunk.ordinal)
+            for item in self.evidence
+            if len(item.chunk.text) < min_chars and item.chunk.ordinal is not None
+        ]
+        if not targets:
+            return {}
+        # 已经在证据里的相邻片段不再重复补，否则同一段原文会在上下文里出现两次。
+        present = {(item.document.id, item.chunk.ordinal) for item in self.evidence}
+        wanted: list[tuple[uuid.UUID, int]] = []
+        lookup: dict[tuple[uuid.UUID, int], tuple[uuid.UUID, int]] = {}
+        for document_id, ordinal in targets:
+            for candidate in ((document_id, ordinal + 1), (document_id, ordinal - 1)):
+                if candidate[1] < 0 or candidate in present:
+                    continue
+                lookup.setdefault((document_id, ordinal), candidate)
+                wanted.append(candidate)
+        if not wanted:
+            return {}
+        rows = self.db.execute(
+            select(Chunk.document_id, Chunk.ordinal, Chunk.text).where(
+                tuple_(Chunk.document_id, Chunk.ordinal).in_(wanted),
+                Chunk.document_id.in_({document_id for document_id, _ in wanted}),
+            )
+        ).all()
+        texts = {(row[0], row[1]): row[2] for row in rows}
+        for document_id, ordinal in targets:
+            primary = (document_id, ordinal + 1)
+            fallback = (document_id, ordinal - 1)
+            for candidate in (primary, fallback):
+                value = texts.get(candidate)
+                if value:
+                    texts[(document_id, ordinal)] = value
+                    break
+        return {
+            (document_id, ordinal): _truncate(texts[(document_id, ordinal)], limit)
+            for document_id, ordinal in targets
+            if texts.get((document_id, ordinal))
+        }
+
     def build_context(self) -> str:
         parts: list[str] = []
         # 分页会把条文切成相邻两段；标出前后关系，模型才认得出没有条号的那半段。
         positions = {
             (item.document.id, item.chunk.ordinal): item.index for item in self.evidence
         }
+        # 过短的片段补一段同文件相邻内容；键是证据片段自己的 (文档, 序号)。
+        neighbors = self._neighbor_texts()
+        # 文件统计只在首次出现时标注一次，避免同一份表格的每个片段都重复。
+        noted_documents: set[uuid.UUID] = set()
         for item in self.evidence:
             # 章节要带完整层级：只给最后一级时，模型分不清「5.1 用户管理」和
             # 「5.2 权限管理」，容易把后一节的注意事项并到前一节里。
@@ -810,12 +934,24 @@ class DocumentQAAgent:
             if item.also_in:
                 names = "、".join(f"《{name}》" for name in sorted(item.also_in))
                 also_part = f"｜同文另见：{names}"
+            stats = self.table_stats.get(item.document.id)
+            stats_part = ""
+            if stats and item.document.id not in noted_documents:
+                stats_part = f"｜文件统计：{stats}"
+                noted_documents.add(item.document.id)
+            neighbor = neighbors.get((item.document.id, item.chunk.ordinal))
+            neighbor_part = (
+                f"\n（同文件相邻片段，只作上下文补充，不要单独引用：{neighbor}）"
+                if neighbor
+                else ""
+            )
             parts.append(
                 f"[{item.index}]"
                 f"｜文件：{item.document.filename}"
                 f"｜位置：{source_location(item.chunk)}{section_part}{linked_part}"
-                f"{continues_part}{following_part}{also_part}"
+                f"{continues_part}{following_part}{also_part}{stats_part}"
                 f"\n{item.chunk.text}"
+                f"{neighbor_part}"
             )
         return "\n\n".join(parts)
 

@@ -8,6 +8,7 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from app.services.parsers.base import ParseError, TextBlock, normalize_text
+from app.services.parsers.tables import blocks_from_rows
 
 _HEADING_PATTERN = re.compile(r"^(heading|标题)\s*(\d+)$", re.IGNORECASE)
 
@@ -19,13 +20,12 @@ def _heading_level(style_name: str) -> int | None:
     return int(match.group(2)) if match else None
 
 
-def _table_to_text(table: Table) -> str:
-    rows: list[str] = []
-    for row in table.rows:
-        cells = [normalize_text(cell.text) for cell in row.cells]
-        if any(cells):
-            rows.append(" | ".join(cells))
-    return "\n".join(rows)
+def _table_rows(table: Table) -> list[list[str]]:
+    return [
+        cells
+        for row in table.rows
+        if any(cells := [normalize_text(cell.text) for cell in row.cells])
+    ]
 
 
 def parse_docx(data: bytes | Path) -> list[TextBlock]:
@@ -52,10 +52,8 @@ def parse_docx(data: bytes | Path) -> list[TextBlock]:
             blocks.append(TextBlock(text=text, heading_path=heading_path))
         elif child.tag == qn("w:tbl"):
             table = Table(child, document)
-            text = normalize_text(_table_to_text(table))
-            if text:
-                heading_path = " > ".join(title for _, title in heading_stack)
-                blocks.append(TextBlock(text=text, heading_path=heading_path))
+            heading_path = " > ".join(title for _, title in heading_stack)
+            blocks.extend(blocks_from_rows(_table_rows(table), heading_path=heading_path))
 
     if not blocks:
         raise ParseError("未从 DOCX 中提取到文本内容")

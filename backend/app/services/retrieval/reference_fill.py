@@ -29,7 +29,6 @@ from app.models.document import DOCUMENT_STATUS_READY, Document
 # 一次最多补 6 处；同一文件最多 4 处（含承接分项列举的后续片段）。
 MAX_REFERENCES = 3
 MAX_FILL_CHUNKS = 10
-MAX_FILL_CHARS = 8000
 MAX_CONTINUATION_SPAN = 2
 
 _DIGITS = "零一二三四五六七八九"

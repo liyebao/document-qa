@@ -22,3 +22,7 @@ class Collection(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # 软删除：进回收站后仍保留文件与向量，恢复时整份还原；彻底删除才清文件。
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )

@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import and_, bindparam, func, select
 from sqlalchemy.orm import Session
@@ -9,9 +10,8 @@ from app.models.collection import Collection
 from app.models.document import DOCUMENT_STATUS_READY, Document
 from app.models.user import User
 from app.schemas.collection import CollectionSummary
-from app.services import embeddings, model_provider
+from app.services import embeddings, locks, model_provider
 from app.services.parsers.base import normalize_text
-from app.services.storage import delete_stored_file, stored_path
 
 
 def list_collections(db: Session, user: User) -> list[CollectionSummary]:
@@ -26,7 +26,7 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
                 Document.is_enabled.is_(True),
             ),
         )
-        .where(Collection.user_id == user.id)
+        .where(Collection.user_id == user.id, Collection.deleted_at.is_(None))
         .group_by(Collection.id)
         .order_by(Collection.created_at.desc())
     )
@@ -61,15 +61,9 @@ def rename_collection(db: Session, collection: Collection, name: str) -> Collect
 
 
 def delete_collection(db: Session, collection: Collection) -> None:
-    paths = list(
-        db.scalars(
-            select(Document.storage_path).where(Document.collection_id == collection.id)
-        ).all()
-    )
-    db.delete(collection)
+    """移入回收站：文件、片段与向量都保留，恢复后立即可用。"""
+    collection.deleted_at = datetime.now(UTC)
     db.commit()
-    for path in paths:
-        delete_stored_file(str(stored_path(path)))
 
 
 def reindex_collection(
@@ -80,10 +74,7 @@ def reindex_collection(
     先完成全部向量请求再写库，失败时旧索引保持不变；成功后递增
     index_version，使新旧向量空间不会混用。
     """
-    locked = db.scalar(
-        select(func.pg_try_advisory_xact_lock(func.hashtext(str(collection.id))))
-    )
-    if not locked:
+    if not locks.try_collection_index_lock(db, collection.id):
         raise AppError("REINDEX_IN_PROGRESS", "该资料集正在重建索引，请稍后再试", 409)
 
     if provider_key:
@@ -157,7 +148,9 @@ def get_collection_or_error(
 ) -> Collection:
     collection = db.scalar(
         select(Collection).where(
-            Collection.id == collection_id, Collection.user_id == user.id
+            Collection.id == collection_id,
+            Collection.user_id == user.id,
+            Collection.deleted_at.is_(None),
         )
     )
     if collection is None:

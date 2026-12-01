@@ -154,7 +154,12 @@ def test_markdown_table_escapes_pipes_and_newlines() -> None:
 
 def test_html_fallback_keeps_table_rows_together() -> None:
     html = "<table><tr><td>营收</td><td>12%</td></tr><tr><td>成本</td><td>8%</td></tr></table>"
-    assert [block.text for block in blocks_from_html(html)] == ["营收 | 12%", "成本 | 8%"]
+    # 表格整块转 Markdown：首行当表头，其余为表体，列关系必须保住。
+    blocks = blocks_from_html(html)
+    assert len(blocks) == 1
+    assert blocks[0].kind == "table"
+    assert blocks[0].text.splitlines()[:2] == ["| 营收 | 12% |", "| --- | --- |"]
+    assert blocks[0].text.splitlines()[2] == "| 成本 | 8% |"
 
 
 # ------------------------------------------------------------------ 文件名误判

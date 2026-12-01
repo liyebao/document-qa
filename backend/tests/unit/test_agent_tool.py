@@ -116,3 +116,40 @@ def test_tool_loop_falls_back_when_tools_unsupported(monkeypatch) -> None:
 
     assert stats == {"tool_rounds": 0, "retrieval_calls": 0, "fallback": 1}
     assert executed == {}
+
+
+def test_tool_loop_ignores_previous_topic_for_standalone_question(monkeypatch) -> None:
+    agent = FakeAgent()
+    captured: list[list[dict]] = []
+
+    def fake_chat(_config, messages, _tools):
+        captured.append(messages)
+        return {"content": "READY"}
+
+    monkeypatch.setattr("app.services.agent_tools._chat_with_tools", fake_chat)
+    history = [
+        SimpleNamespace(role="user", content="诗人甲是谁？"),
+        SimpleNamespace(role="assistant", content="当前资料无法确认。"),
+    ]
+    _run_tool_loop(agent, object(), "七步全景", history, ["七步全景"])
+
+    prompt = "\n".join(message["content"] for message in captured[0])
+    assert "诗人甲" not in prompt
+    assert "七步全景" in prompt
+
+
+def test_tool_loop_keeps_history_for_followup(monkeypatch) -> None:
+    agent = FakeAgent()
+    captured: list[list[dict]] = []
+
+    def fake_chat(_config, messages, _tools):
+        captured.append(messages)
+        return {"content": "READY"}
+
+    monkeypatch.setattr("app.services.agent_tools._chat_with_tools", fake_chat)
+    history = [SimpleNamespace(role="user", content="诗人甲是谁？")]
+    _run_tool_loop(agent, object(), "它生活在哪个朝代？", history, ["诗人甲 朝代"])
+
+    prompt = "\n".join(message["content"] for message in captured[0])
+    assert "诗人甲" in prompt
+    assert "它生活在哪个朝代？" in prompt

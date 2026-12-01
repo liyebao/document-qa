@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
@@ -55,7 +55,11 @@ def list_recent_conversations(
     stmt = (
         select(Conversation, Collection.name, updated_at)
         .join(Collection, Collection.id == Conversation.collection_id)
-        .where(Conversation.user_id == user.id)
+        .where(
+            Conversation.user_id == user.id,
+            Conversation.deleted_at.is_(None),
+            Collection.deleted_at.is_(None),
+        )
     )
     if collection_id is not None:
         stmt = stmt.where(Conversation.collection_id == collection_id)
@@ -74,7 +78,10 @@ def list_conversations(db: Session, collection: Collection) -> list[Conversation
     return list(
         db.scalars(
             select(Conversation)
-            .where(Conversation.collection_id == collection.id)
+            .where(
+                Conversation.collection_id == collection.id,
+                Conversation.deleted_at.is_(None),
+            )
             .order_by(Conversation.created_at.desc())
         ).all()
     )
@@ -95,7 +102,8 @@ def create_conversation(
 
 
 def delete_conversation(db: Session, conversation: Conversation) -> None:
-    db.delete(conversation)
+    """移入回收站：消息与引用都保留，恢复后原样回来。"""
+    conversation.deleted_at = datetime.now(UTC)
     db.commit()
 
 

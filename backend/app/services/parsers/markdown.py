@@ -3,7 +3,9 @@ from pathlib import Path
 
 from app.services.parsers.base import ParseError, TextBlock, normalize_text
 
-_HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.*)$")
+# 标题允许前导空格：trafilatura 输出嵌套结构时会缩进 `    # 标题`，
+# 只认顶格会让整篇文档丢掉标题层级（代码块内的 # 由 _FENCE_PATTERN 拦住）。
+_HEADING_PATTERN = re.compile(r"^\s*(#{1,6})\s+(.*)$")
 _FENCE_PATTERN = re.compile(r"^\s*(```|~~~)")
 
 

@@ -73,6 +73,7 @@ def keyword_search(
     conditions = [
         Collection.id == collection_id,
         Collection.user_id == user_id,
+        Collection.deleted_at.is_(None),
         Document.status == DOCUMENT_STATUS_READY,
         Document.deleted_at.is_(None),
         Document.is_enabled.is_(True),

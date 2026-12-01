@@ -1,4 +1,10 @@
-from app.services.parsers.pdf import _blocks_from_page, _heading_for
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.parsers import pdf as pdf_module
+from app.services.parsers.base import ParseError
+from app.services.parsers.pdf import _blocks_from_page, _heading_for, parse_pdf
 
 
 def test_inline_items_survive_as_body_text() -> None:
@@ -94,3 +100,40 @@ def test_pdf_without_headings_keeps_empty_path() -> None:
 
     assert [block.heading_path for block in blocks] == ["", ""]
     assert [block.text for block in blocks] == ["第一段。", "第二段。"]
+
+
+def test_parse_pdf_preserves_column_spacing_for_table_detection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = SimpleNamespace(
+        pages=[
+            SimpleNamespace(
+                extract_text=lambda: "项目    预算    负责人\n系统    10 万    负责人甲\n"
+            )
+        ]
+    )
+    monkeypatch.setattr(pdf_module, "PdfReader", lambda _source: reader)
+
+    blocks = parse_pdf(b"fake pdf")
+
+    assert len(blocks) == 1
+    assert blocks[0].kind == "table"
+    assert blocks[0].text.startswith("| 项目 | 预算 | 负责人 |")
+    assert "| 系统 | 10 万 | 负责人甲 |" in blocks[0].text
+
+
+def test_pdf_page_extraction_error_fails_with_page_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BrokenPage:
+        def extract_text(self) -> str:
+            raise ValueError("损坏的字体流")
+
+    reader = SimpleNamespace(
+        pages=[
+            SimpleNamespace(extract_text=lambda: "第一页正文。"),
+            BrokenPage(),
+        ]
+    )
+    monkeypatch.setattr(pdf_module, "PdfReader", lambda _source: reader)
+
+    with pytest.raises(ParseError, match="第 2 页"):
+        parse_pdf(b"fake pdf")

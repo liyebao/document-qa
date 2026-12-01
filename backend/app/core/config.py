@@ -53,12 +53,26 @@ class Settings(BaseSettings):
     job_max_attempts: int = 3
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # 主密钥可以写在环境变量里，也可以放在这个文件里（一行 44 字符的 base64）。
+    # 放在文件里是为了让「每次起容器先导出环境变量」这一步消失：`.env` 一旦被
+    # 覆盖成占位值，容器就会在启动阶段直接抛错。
+    credential_encryption_key_file: Path = PROJECT_ROOT / "secrets" / "credential_key"
+
     retrieval_candidates: int = 20
     retrieval_top_k: int = 5
     # 向量召回的最低余弦相似度（1 - cosine_distance）；低于该值的片段直接丢弃，
     # 避免"库里没有也在硬答"。本机 bge-m3 实测：库内问题 0.52–0.70，库外问题
     # 0.38–0.48，所以默认取 0.45；换成别的 embedding 模型需要重新标定。
     retrieval_min_score: float = 0.45
+    # 文档级收口：某文档的最高向量相似度比本轮最好的文档低出这个余量，就整篇
+    # 不参与证据（词面命中常把无关文档拖进来）。0 表示关闭。
+    evidence_document_margin: float = 0.10
+    # 邻块补上下文（Small-to-Big）：命中的片段太短时，把它同文件的前后相邻片段
+    # 一起送进回答上下文，避免「表头一块、表体另一块」被拆开单独解释。
+    # 代价是上下文变长，所以只补短片段，并限制补进来的字数。
+    neighbor_context_enabled: bool = True
+    neighbor_context_min_chars: int = 300
+    neighbor_context_chars: int = 500
     rrf_k: int = 60
     # 召回组合：hybrid=向量+关键词后 RRF 融合；vector / keyword 用于消融对照实验。
     retrieval_mode: Literal["hybrid", "vector", "keyword"] = "hybrid"
@@ -93,6 +107,10 @@ class Settings(BaseSettings):
     chunk_min_tokens: int = 600
     chunk_overlap_tokens: int = 80
 
+    # 不超过这个字数的问题（「七步」「7部」）不做多路改写，只按原样检索。
+    # 4 是经验值：评测集跑起来之后应当按「短查询召回率 vs 改写误召回」重新标定。
+    short_query_chars: int = 4
+
     # 本地 Ollama 首次加载模型可能超过 60 秒，默认给足时间。
     model_http_timeout: float = 180.0
     # 只对 429/5xx 与连接层异常重试；免费额度常见的瞬时限流不必整单失败。
@@ -110,18 +128,51 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
 
+    def _key_from_file(self) -> str:
+        """读 KEY_FILE 内容；文件不存在或读不了就返回空串，由调用方决定报错。"""
+        if not self.credential_encryption_key_file.is_file():
+            return ""
+        try:
+            return self.credential_encryption_key_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def resolve_credential_key(self) -> str:
+        """按「环境变量优先、密钥文件兜底」取主密钥。
+
+        `.env` 里的占位值（长度不对）不会直接让进程起不来：只要
+        `secrets/credential_key` 里有一把合法密钥就继续，日志里说明来源，
+        这样容器重建、换终端、换 IDE 都不需要先手工导出一个环境变量。
+        """
+        import logging
+
+        candidates = (
+            ("环境变量", self.credential_encryption_key),
+            ("密钥文件", self._key_from_file()),
+        )
+        for source, raw in candidates:
+            raw = (raw or "").strip()
+            if not raw:
+                continue
+            try:
+                key = base64.urlsafe_b64decode(raw)
+            except Exception:  # noqa: BLE001  非 base64 直接跳到下一个来源
+                continue
+            if len(key) == 32:
+                if source == "密钥文件":
+                    logging.getLogger(__name__).warning(
+                        "CREDENTIAL_ENCRYPTION_KEY 来自密钥文件 %s（环境变量值不可用）",
+                        self.credential_encryption_key_file,
+                    )
+                return raw
+        raise RuntimeError(
+            "CREDENTIAL_ENCRYPTION_KEY 缺失或格式不对：请把 44 字符的 base64 密钥写入 "
+            f"{self.credential_encryption_key_file}（一行），或设置同名环境变量"
+        )
+
     def validate_runtime_secrets(self) -> None:
         """启动时检查关键密钥，缺失时直接失败，避免带病运行。"""
-        if not self.credential_encryption_key:
-            raise RuntimeError("CREDENTIAL_ENCRYPTION_KEY 未配置，请参考 .env.example")
-        try:
-            key = base64.urlsafe_b64decode(self.credential_encryption_key)
-        except Exception as exc:  # noqa: BLE001
-            raise RuntimeError(
-                "CREDENTIAL_ENCRYPTION_KEY 必须是 base64 编码的 32 字节密钥"
-            ) from exc
-        if len(key) != 32:
-            raise RuntimeError("CREDENTIAL_ENCRYPTION_KEY 必须是 base64 编码的 32 字节密钥")
+        self.resolve_credential_key()
 
 
 @lru_cache

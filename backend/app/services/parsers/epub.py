@@ -33,6 +33,7 @@ _MAX_ENTRY_BYTES = 32 * 1024 * 1024
 _MAX_TOTAL_BYTES = 256 * 1024 * 1024
 _MAX_COMPRESSION_RATIO = 200
 _RATIO_MIN_BYTES = 4 * 1024 * 1024
+_READ_CHUNK_BYTES = 64 * 1024
 
 
 def _local(tag: str) -> str:
@@ -87,15 +88,27 @@ class _UnzipBudget:
         size = info.file_size
         if size > _MAX_ENTRY_BYTES:
             raise ParseError(
-                f"EPUB 章节解压后过大（{size} 字节），超过单章上限 {_MAX_ENTRY_BYTES} 字节"
+                f"EPUB 条目解压后过大（{size} 字节），超过单条目上限 {_MAX_ENTRY_BYTES} 字节"
             )
         if self.used + size > _MAX_TOTAL_BYTES:
             raise ParseError("EPUB 解压后的总大小超过上限，可能是压缩炸弹")
         if size > _RATIO_MIN_BYTES and size / max(info.compress_size, 1) > _MAX_COMPRESSION_RATIO:
             raise ParseError("EPUB 的压缩比异常，拒绝解压")
-        data = archive.read(name)
-        self.used += len(data)
-        return data
+
+        chunks: list[bytes] = []
+        read_size = 0
+        with archive.open(info) as entry:
+            while read_size < size:
+                chunk = entry.read(min(_READ_CHUNK_BYTES, size - read_size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                read_size += len(chunk)
+            # 不信任 ZipInfo：实际输出越界或长度不符都拒绝，且读取峰值受预算约束。
+            if read_size != size or entry.read(1):
+                raise ParseError("EPUB 条目实际解压大小与记录不一致，拒绝解析")
+        self.used += read_size
+        return b"".join(chunks)
 
 
 def parse_epub(data: bytes | Path) -> list[TextBlock]:
@@ -107,7 +120,8 @@ def parse_epub(data: bytes | Path) -> list[TextBlock]:
             if "META-INF/container.xml" not in names:
                 raise ParseError("EPUB 缺少 META-INF/container.xml，不是有效的电子书")
 
-            container = _parse_xml(archive.read("META-INF/container.xml"))
+            budget = _UnzipBudget()
+            container = _parse_xml(budget.read(archive, "META-INF/container.xml"))
             opf_path = ""
             if container is not None:
                 for element in container.iter():
@@ -117,12 +131,11 @@ def parse_epub(data: bytes | Path) -> list[TextBlock]:
             if not opf_path or opf_path not in names:
                 raise ParseError("EPUB 缺少 OPF 包文档")
 
-            opf = _parse_xml(archive.read(opf_path))
+            opf = _parse_xml(budget.read(archive, opf_path))
             if opf is None:
                 raise ParseError("EPUB 的 OPF 包文档无法解析")
             book_title, _manifest, spine = _opf(opf)
             base = posixpath.dirname(opf_path)
-            budget = _UnzipBudget()
             for href in spine[:_MAX_CHAPTERS]:
                 # spine 里的 href 是百分号编码的，可能还带 #fragment。
                 target = unquote(href.split("#", 1)[0])

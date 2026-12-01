@@ -71,6 +71,7 @@ def _agent(evidence: list[EvidenceItem] | None = None) -> DocumentQAAgent:
     agent.collection = SimpleNamespace(id=uuid.uuid4(), user_id=uuid.uuid4())
     agent.document_ids = None
     agent.reference_chunks = 0
+    agent.table_stats = {}
     agent.evidence = evidence or []
     agent._chunks = {}
     agent._chunk_queries = {}
