@@ -109,3 +109,9 @@ class MessageCreate(BaseModel):
 class MessageExchange(BaseModel):
     user_message: MessageOut
     assistant_message: MessageOut
+
+
+class MessageDeletion(BaseModel):
+    """删除一问一答后返回的 id；前端据此同步本地消息列表。"""
+
+    deleted_message_ids: list[uuid.UUID]

@@ -9,7 +9,12 @@ from app.core.text_utils import escape_like
 from app.models.citation import Citation
 from app.models.collection import Collection
 from app.models.conversation import Conversation
-from app.models.message import MESSAGE_ROLE_USER, MESSAGE_STATUS_COMPLETED, Message
+from app.models.message import (
+    MESSAGE_ROLE_ASSISTANT,
+    MESSAGE_ROLE_USER,
+    MESSAGE_STATUS_COMPLETED,
+    Message,
+)
 from app.models.user import User
 from app.schemas.conversation import (
     CitationOut,
@@ -105,6 +110,42 @@ def delete_conversation(db: Session, conversation: Conversation) -> None:
     """移入回收站：消息与引用都保留，恢复后原样回来。"""
     conversation.deleted_at = datetime.now(UTC)
     db.commit()
+
+
+def delete_message(
+    db: Session, conversation: Conversation, message_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """删除一问一答：删任一条都连同配对的另一条一起永久删除，不进入回收站。
+
+    消息按「问题 → 回答」成对写入，单独删一条会留下孤立的问题或回答。
+    配对按创建顺序判断：问题看紧随其后的回答，回答看紧挨其前的问题。
+    问题与回答分别提交、时间戳递增，按 created_at 排序即可保持相邻关系。
+    """
+    messages = list(
+        db.scalars(
+            select(Message)
+            .where(Message.conversation_id == conversation.id)
+            .order_by(Message.created_at.asc(), Message.id.asc())
+        ).all()
+    )
+    index = next((i for i, item in enumerate(messages) if item.id == message_id), None)
+    if index is None:
+        raise AppError("MESSAGE_NOT_FOUND", "消息不存在或已被删除", 404)
+
+    removed = [messages[index]]
+    if messages[index].role == MESSAGE_ROLE_USER:
+        if (
+            index + 1 < len(messages)
+            and messages[index + 1].role == MESSAGE_ROLE_ASSISTANT
+        ):
+            removed.append(messages[index + 1])
+    elif index > 0 and messages[index - 1].role == MESSAGE_ROLE_USER:
+        removed.append(messages[index - 1])
+
+    for message in removed:
+        db.delete(message)
+    db.commit()
+    return [message.id for message in removed]
 
 
 def rename_conversation(db: Session, conversation: Conversation, title: str) -> Conversation:

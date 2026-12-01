@@ -966,3 +966,77 @@ def test_stream_answer_persists_with_short_sessions(
     assert [message["role"] for message in detail["messages"]] == ["user", "assistant"]
     assert detail["messages"][1]["status"] == "completed"
     assert detail["messages"][1]["citations"]
+
+
+def test_delete_question_pair(client: TestClient, monkeypatch) -> None:
+    headers = _headers(_register(client, "delete-message@example.com"))
+    _save_provider(client, headers)
+    monkeypatch.setattr("app.services.embeddings.embed_texts", _fake_embedding())
+    monkeypatch.setattr(
+        "app.services.model_provider.chat_completion",
+        lambda *args, **kwargs: "项目存在进度风险[1]。",
+    )
+    monkeypatch.setattr(
+        "app.services.model_provider.chat_with_tools",
+        lambda *args, **kwargs: {"content": "READY"},
+    )
+
+    collection = _create_collection(client, headers, "删除消息资料集")
+    _upload_markdown(client, headers, collection["id"], "# 风险\n\n项目存在进度风险。")
+    conversation = client.post(
+        f"/api/collections/{collection['id']}/conversations",
+        json={},
+        headers=headers,
+    ).json()
+    first = client.post(
+        f"/api/conversations/{conversation['id']}/messages",
+        json={"content": "项目风险是什么？"},
+        headers=headers,
+    ).json()
+    second = client.post(
+        f"/api/conversations/{conversation['id']}/messages",
+        json={"content": "再问一次项目风险。"},
+        headers=headers,
+    ).json()
+
+    # 删回答：连同对应的问题一起永久删除，只留下另一组问答。
+    removed = client.delete(
+        f"/api/conversations/{conversation['id']}/messages/{first['assistant_message']['id']}",
+        headers=headers,
+    )
+    assert removed.status_code == 200
+    assert set(removed.json()["deleted_message_ids"]) == {
+        first["user_message"]["id"],
+        first["assistant_message"]["id"],
+    }
+    detail = client.get(
+        f"/api/conversations/{conversation['id']}", headers=headers
+    ).json()
+    assert [message["id"] for message in detail["messages"]] == [
+        second["user_message"]["id"],
+        second["assistant_message"]["id"],
+    ]
+
+    # 删问题：同样连回答一起删除，会话本身保留，不进入回收站。
+    removed = client.delete(
+        f"/api/conversations/{conversation['id']}/messages/{second['user_message']['id']}",
+        headers=headers,
+    )
+    assert removed.status_code == 200
+    detail = client.get(
+        f"/api/conversations/{conversation['id']}", headers=headers
+    ).json()
+    assert detail["messages"] == []
+
+    # 删除只作用于消息本身：会话仍在「最近」里，没有进回收站。
+    listed = client.get(
+        f"/api/conversations?collection_id={collection['id']}", headers=headers
+    ).json()
+    assert [item["id"] for item in listed] == [conversation["id"]]
+
+    # 再删同一个 id：消息已经不存在，应返回 404 而不是静默成功。
+    missing = client.delete(
+        f"/api/conversations/{conversation['id']}/messages/{first['assistant_message']['id']}",
+        headers=headers,
+    )
+    assert missing.status_code == 404

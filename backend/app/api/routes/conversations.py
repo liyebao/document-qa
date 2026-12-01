@@ -16,6 +16,7 @@ from app.schemas.conversation import (
     ConversationOut,
     ConversationTitleUpdate,
     MessageCreate,
+    MessageDeletion,
     MessageExchange,
     MessageOut,
 )
@@ -76,6 +77,17 @@ def delete_conversation(
 ) -> Response:
     conversations.delete_conversation(db, conversation)
     return Response(status_code=204)
+
+
+@router.delete("/{conversation_id}/messages/{message_id}", response_model=MessageDeletion)
+def delete_message(
+    message_id: uuid.UUID,
+    conversation: Conversation = Depends(require_conversation),
+    db: Session = Depends(get_db),
+) -> MessageDeletion:
+    """删除一问一答（问题连同回答）；永久删除，不进入回收站。"""
+    deleted = conversations.delete_message(db, conversation, message_id)
+    return MessageDeletion(deleted_message_ids=deleted)
 
 
 @router.post("/{conversation_id}/messages", response_model=MessageExchange)
