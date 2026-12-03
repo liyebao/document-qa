@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v2.0 |
+| 文档版本 | v2.1 |
 | 适用项目 | 面向个人多文件资料的知识库问答系统 |
-| 关联文档 | `docs/PRD.md`、`docs/system-design.md`、`docs/project-plan.md`、`docs/model-compatibility.md` |
+| 关联文档 | `docs/PRD.md`、`docs/system-design.md`、`docs/archive/project-plan.md`、`docs/model-compatibility.md` |
 | 文档作用 | 规定仓库目录、文件落位、命名和禁止事项，作为开发与代码评审的检查依据 |
 
 ## 1. 基本原则
@@ -178,14 +178,15 @@ frontend/
 docs/
 ├─ PRD.md                 # 产品需求文档（需求基线）
 ├─ system-design.md       # 项目设计文档（架构、数据、流程、安全）
-├─ project-plan.md        # 原始目录结构规划稿，仅作追溯
 ├─ project-structure.md   # 本文件：目录与命名规范（以此为准）
 ├─ api.md                 # API 契约与错误码
 ├─ evaluation.md          # 评测集格式、指标、对照方案与结果
-└─ deployment.md          # 本地启动、备份恢复、演示部署
+├─ deployment.md          # 本地启动、备份恢复、演示部署
+└─ archive/
+   └─ project-plan.md     # 早期目录规划稿（已归档，仅作追溯）
 ```
 
-- 需求基线为 `PRD.md` 与 `system-design.md`；目录以 `project-structure.md` 为准，`project-plan.md` 与规范冲突时以规范为准。
+- 需求基线为 `PRD.md` 与 `system-design.md`；目录以 `project-structure.md` 为准，`archive/project-plan.md` 与规范冲突时以规范为准。
 - `PRD.md` 为固定名称，其余文档使用小写英文短横线命名。
 - 文档修改后需在文首版本表更新版本号；根目录不保留文档副本。
 

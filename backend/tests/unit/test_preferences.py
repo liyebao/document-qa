@@ -1,3 +1,5 @@
+"""单元测试：用户偏好读写与默认值。"""
+
 import uuid
 
 from app.models.user import User

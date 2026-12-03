@@ -20,9 +20,14 @@
     --ink-mute: 108 117 132;
     --ink-line: 222 227 235;
 
-    --accent: 37 99 235;
-    --accent-dark: 29 78 216;
-    --accent-wash: 232 240 255;
+    --accent: 79 70 229;
+    --accent-dark: 67 56 202;
+    --accent-wash: 238 242 255;
+
+    /* 用户消息气泡：浅色用雾蓝底 + 深墨字，避免深色块过重 */
+    --bubble: 215 228 242;
+    --bubble-text: 31 45 61;
+    --bubble-border: 190 208 227;
 
     --vermilion: 211 59 66;
     --vermilion-dark: 174 42 50;
@@ -37,15 +42,19 @@
     /* 代码块语法高亮 */
     --hl-text: #4b5870;
     --hl-comment: #8a97ab;
-    --hl-keyword: #2563eb;
+    --hl-keyword: #4f46e5;
     --hl-string: #0f766e;
     --hl-number: #b45309;
-    --hl-title: #1d4ed8;
+    --hl-title: #4338ca;
     --hl-builtin: #7c3aed;
     --hl-meta: #5b6b84;
     --hl-deletion: #af3b1f;
 
     --scrollbar-thumb: #cbd5e1;
+
+    --flow-core: 79 70 229;
+    --flow-highlight: 255 255 255;
+    --flow-glow: 79 70 229;
   }
 
   html[data-theme="dark"] {
@@ -61,9 +70,13 @@
     --ink-mute: 135 146 162;
     --ink-line: 43 52 66;
 
-    --accent: 96 165 250;
-    --accent-dark: 147 197 253;
-    --accent-wash: 25 48 82;
+    --accent: 129 140 248;
+    --accent-dark: 165 180 252;
+    --accent-wash: 39 42 79;
+
+    --bubble: 58 75 99;
+    --bubble-text: 241 245 249;
+    --bubble-border: 86 105 132;
 
     --vermilion: 248 113 122;
     --vermilion-dark: 252 165 171;
@@ -86,6 +99,10 @@
     --hl-deletion: #f08a6e;
 
     --scrollbar-thumb: #3b4453;
+
+    --flow-core: 129 140 248;
+    --flow-highlight: 224 242 255;
+    --flow-glow: 99 102 241;
   }
 
   /*
@@ -152,14 +169,76 @@
 }
 
 @layer components {
-  .field {
-    @apply w-full rounded-lg border border-ink-line bg-paper-card px-3.5 py-2.5 text-sm text-ink outline-none transition duration-200 ease-out placeholder:text-ink-mute hover:border-ink-mute/40 focus:border-accent focus:ring-4 focus:ring-accent/10;
+  /*
+   * 流光只绘制在 1px 边框环内，不遮挡输入内容或原生下拉箭头。
+   * 角度由 CSS 自定义属性驱动，动画不触碰布局，窗口隐藏时暂停。
+   */
+  @property --flow-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
   }
 
-  .field-select {
-    @apply field appearance-none bg-no-repeat pr-9;
-    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%238B8274' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-position: right 0.75rem center;
+  .flow-field {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .flow-field::after {
+    position: absolute;
+    z-index: 1;
+    inset: -1px;
+    padding: 1px;
+    content: "";
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--flow-angle),
+      transparent 0deg,
+      transparent 238deg,
+      rgb(var(--flow-glow) / 0.15) 266deg,
+      rgb(var(--flow-core) / 0.75) 302deg,
+      rgb(var(--flow-highlight)) 326deg,
+      rgb(var(--flow-core) / 0.9) 342deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    animation: input-flow 4.8s linear infinite;
+  }
+
+  .flow-field:hover::after,
+  .flow-field:focus-within::after {
+    background: conic-gradient(
+      from var(--flow-angle),
+      transparent 0deg,
+      transparent 228deg,
+      rgb(var(--flow-glow) / 0.3) 262deg,
+      rgb(var(--flow-core)) 306deg,
+      rgb(var(--flow-highlight)) 330deg,
+      rgb(var(--flow-core)) 346deg,
+      transparent 360deg
+    );
+  }
+
+  .flow-field:focus-within {
+    box-shadow: 0 0 0 3px rgb(var(--accent) / 0.09);
+  }
+
+  .flow-field:has(:disabled)::after,
+  .flow-field:has(input:read-only)::after {
+    animation-play-state: paused;
+    opacity: 0.35;
+  }
+
+  .field {
+    @apply flow-field w-full rounded-lg border border-ink-line bg-paper-card px-3.5 py-2.5 text-sm text-ink outline-none transition duration-200 ease-out placeholder:text-ink-mute hover:border-ink-mute/40 focus:border-accent/30 focus:ring-0;
   }
 
   .btn {
@@ -172,6 +251,16 @@
 
   .btn-accent {
     @apply btn bg-accent text-white shadow-[0_8px_20px_-10px_rgb(var(--accent)/0.8)] hover:bg-accent-dark;
+  }
+
+  /* 深色模式下 accent 本身偏亮，光晕改用深靛蓝并降低强度，避免出现刺眼白光。 */
+  html[data-theme="dark"] .btn-primary,
+  html[data-theme="dark"] .btn-accent {
+    box-shadow: 0 6px 16px -10px rgb(79 70 229 / 0.45);
+  }
+
+  .btn-danger {
+    @apply btn bg-ink text-paper shadow-[0_8px_20px_-12px_rgb(var(--ink)/0.55)] hover:bg-ink-soft;
   }
 
   .btn-ghost {
@@ -243,11 +332,37 @@
   }
 
   /*
-   * 多选列表的原生勾选框：只把颜色接到主题色，键盘操作与读屏语义保持原生。
+   * 多选列表使用圆形选择框：保留原生 input 的键盘操作与读屏语义，
+   * 只统一外观，选中后显示中心圆点。
    */
   .checkbox {
-    @apply h-4 w-4 shrink-0 cursor-pointer;
-    accent-color: rgb(var(--accent));
+    -webkit-appearance: none;
+    appearance: none;
+    @apply grid h-4 w-4 shrink-0 cursor-pointer place-content-center rounded-full border;
+    border-color: rgb(var(--ink-mute) / 0.55);
+    background-color: rgb(var(--paper-card));
+    transition:
+      border-color 150ms ease-out,
+      background-color 150ms ease-out;
+  }
+
+  .checkbox::before {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    content: "";
+    border-radius: 999px;
+    background-color: #ffffff;
+    transform: scale(0);
+    transition: transform 150ms ease-out;
+  }
+
+  .checkbox:checked {
+    border-color: rgb(var(--accent));
+    background-color: rgb(var(--accent));
+  }
+
+  .checkbox:checked::before {
+    transform: scale(1);
   }
 
   /*
@@ -302,6 +417,74 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 220px;
   }
+
+  .search-reveal {
+    position: relative;
+    transform-origin: left center;
+    animation: search-reveal 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .search-reveal::before {
+    position: absolute;
+    z-index: 2;
+    inset: -1px;
+    padding: 1px;
+    content: "";
+    border-radius: 12px;
+    background: conic-gradient(
+      from -90deg,
+      rgb(var(--flow-core)),
+      rgb(var(--flow-highlight)),
+      rgb(var(--flow-core))
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    animation: search-border-reveal 1100ms 160ms ease-out both;
+  }
+
+  @keyframes input-flow {
+  to {
+    --flow-angle: 360deg;
+  }
+}
+
+@keyframes search-border-reveal {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0 round 12px);
+  }
+  35% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.55;
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+}
+
+@keyframes search-reveal {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0);
+  }
+}
 }
 
 .app-shell {
@@ -310,7 +493,7 @@
 
 .app-rail {
   color: rgb(var(--ink));
-  background-color: rgb(var(--paper-card));
+  background-color: rgb(var(--paper-sunken) / 0.72);
 }
 
 /* 侧边栏里的 data-tip 浮层：两个主题下都保持深色气泡，和正文的浅色背景区分开。 */
@@ -433,6 +616,8 @@
 @container (min-width: 880px) {
   .collection-grid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    /* 行高由容器剩余高度决定，文件卡片才能撑满并在内部滚动而不是把页面顶出视口。 */
+    grid-template-rows: minmax(0, 1fr);
   }
 }
 
@@ -472,6 +657,7 @@
 }
 
 .question-composer {
+  @apply flow-field;
   border: 1px solid rgb(var(--ink-line));
   border-radius: 16px;
   background-color: rgb(var(--paper-card));
@@ -559,7 +745,214 @@
   font-style: italic;
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 550ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 文件列表限高滚动：高度尽量占满剩余视口，文件多时在区块内滚动。 */
+.file-list {
+  max-height: max(28rem, calc(100dvh - 12rem));
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ink-line)) transparent;
+  overscroll-behavior: contain;
+}
+
+/* 双栏布局下卡片自身已撑满剩余高度，由 flex 决定列表高度。 */
+@container (min-width: 880px) {
+  .file-list {
+    max-height: none;
+  }
+}
+
+.file-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.file-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.file-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(var(--ink-line));
+}
+
+.file-list::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--ink-mute) / 0.6);
+}
+
+/* 小鱼吐泡泡加载动画：鱼身轻摆、鱼尾摆动，气泡错峰上浮。 */
+.fish-loader {
+  color: rgb(var(--accent));
+}
+
+.fish-loader .bubble {
+  fill: rgb(var(--accent));
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fish-bubble-rise 2.4s ease-out infinite;
+}
+
+.fish-loader .b2 {
+  animation-delay: 0.8s;
+}
+
+.fish-loader .b3 {
+  animation-delay: 1.6s;
+}
+
+.fish-loader .fish-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fish-sway 1.8s ease-in-out infinite;
+}
+
+.fish-loader .fish-tail {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: fish-tail-wag 0.9s ease-in-out infinite;
+}
+
+@keyframes fish-bubble-rise {
+  0% {
+    opacity: 0;
+    transform: translate(2px, 3px) scale(0.5);
+  }
+
+  25% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-2px, -7px) scale(1.2);
+  }
+}
+
+@keyframes fish-sway {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+
+  50% {
+    transform: rotate(-5deg) translateY(-1px);
+  }
+}
+
+@keyframes fish-tail-wag {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes progress-runner-step-a {
+  from {
+    transform: rotate(26deg);
+  }
+  to {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes progress-runner-step-b {
+  from {
+    transform: rotate(-20deg);
+  }
+  to {
+    transform: rotate(26deg);
+  }
+}
+
+@keyframes progress-runner-arm {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes progress-runner-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-0.7px);
+  }
+}
+
+.progress-runner-body {
+  animation: progress-runner-bob 0.42s ease-in-out infinite alternate;
+}
+
+.progress-runner-leg,
+.progress-runner-arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation-duration: 0.34s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+.progress-runner-leg-a {
+  animation-name: progress-runner-step-a;
+}
+
+.progress-runner-leg-b {
+  animation-name: progress-runner-step-b;
+}
+
+.progress-runner-arm {
+  transform-origin: 0 50%;
+  animation-name: progress-runner-arm;
+  animation-duration: 0.84s;
+  animation-direction: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .search-reveal,
+  .search-reveal::before {
+    animation: none;
+  }
+
+  .search-reveal::before {
+    display: none;
+  }
+
+  .flow-field::after {
+    animation: none;
+    background: conic-gradient(
+      from 310deg,
+      transparent 0deg,
+      transparent 238deg,
+      rgb(var(--flow-core) / 0.25) 286deg,
+      rgb(var(--flow-highlight)) 326deg,
+      rgb(var(--flow-core) / 0.45) 342deg,
+      transparent 360deg
+    );
+  }
+
+  .fish-loader .fish-body,
+  .fish-loader .fish-tail {
+    animation: none;
+  }
+
+  .fish-loader .bubble {
+    animation: none;
+    opacity: 0.4;
+  }
+
   *,
   *::before,
   *::after {

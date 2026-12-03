@@ -1,3 +1,5 @@
+"""citation 表：回答引用的来源快照。"""
+
 import uuid
 from datetime import datetime
 

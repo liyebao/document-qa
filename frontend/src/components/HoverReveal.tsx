@@ -1,3 +1,5 @@
+/** 悬停或聚焦时才显示内容的包装组件。 */
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 

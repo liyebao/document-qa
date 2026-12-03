@@ -1,3 +1,5 @@
+"""Markdown 解析：标题与段落。"""
+
 import re
 from pathlib import Path
 

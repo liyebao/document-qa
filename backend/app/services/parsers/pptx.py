@@ -1,3 +1,5 @@
+"""PowerPoint（PPTX）解析：按页提取文本与表格。"""
+
 import re
 from collections import Counter
 from dataclasses import replace

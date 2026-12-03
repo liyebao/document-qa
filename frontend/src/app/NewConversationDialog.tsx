@@ -1,3 +1,5 @@
+/** 新建对话时选择资料集的弹窗。 */
+
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createConversation } from "../api/collections";

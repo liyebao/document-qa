@@ -1,3 +1,5 @@
+/** 资料集详情页：文件、会话与索引操作。 */
+
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -7,7 +9,7 @@ import {
   reindexCollection,
   renameCollection,
 } from "../api/collections";
-import { errorMessage } from "../api/client";
+import { ApiError, errorMessage } from "../api/client";
 import { deleteConversation } from "../api/conversations";
 import {
   createTextDocument,
@@ -21,10 +23,12 @@ import {
 } from "../api/documents";
 import type { CollectionOut, ConversationSummary, DocumentItem } from "../api/types";
 import { notifyConversationsChanged } from "../app/recent";
+import { notifyReindexStarted } from "../app/reindexWatch";
 import { createRequestSequence } from "../lib/requestSequence";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ConversationSection } from "../components/ConversationSection";
 import { DocumentSection } from "../components/DocumentSection";
+import { ProgressMeter } from "../components/ProgressMeter";
 
 export function CollectionPage() {
   const params = useParams<{ collectionId: string }>();
@@ -37,7 +41,8 @@ export function CollectionPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [reindexing, setReindexing] = useState(false);
+  const [reindexPending, setReindexPending] = useState(false);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const collectionIdRef = useRef(collectionId);
@@ -116,6 +121,23 @@ export function CollectionPage() {
     };
   }, [collectionId, loadAll]);
 
+  const reindexing = reindexPending || collection?.reindex_status === "running";
+
+  // 文件被删除或转为处理中后，不再保留在重建选择里。
+  useEffect(() => {
+    setSelectedDocumentIds((previous) => {
+      const next = previous.filter((id) =>
+        documents.some(
+          (document) =>
+            document.id === id &&
+            document.status === "ready" &&
+            document.is_current,
+        ),
+      );
+      return next.length === previous.length ? previous : next;
+    });
+  }, [documents]);
+
   const hasPending = documents.some(
     (item) => item.status === "processing" || item.status === "uploading",
   );
@@ -129,6 +151,54 @@ export function CollectionPage() {
     }, 2500);
     return () => window.clearInterval(timer);
   }, [hasPending, collectionId, refreshDocuments]);
+
+  // 重建索引在后台跑：轮询状态，离开再回来也能接上。组件卸载只停轮询，不会取消任务。
+  useEffect(() => {
+    if (!collectionId || collection?.reindex_status !== "running") {
+      return;
+    }
+    let cancelled = false;
+    let inFlight = false;
+
+    const poll = async () => {
+      if (inFlight) {
+        return;
+      }
+      inFlight = true;
+      try {
+        const next = await getCollection(collectionId);
+        if (cancelled) {
+          return;
+        }
+        setCollection(next);
+        if (next.reindex_status === "running") {
+          return;
+        }
+        // 先落地完成提示，再刷新文件状态：setCollection 会触发 effect 清理，
+        // 放到 await 之后再 setNotice 会被 cancelled 提前拦掉。
+        if (next.reindex_status === "succeeded") {
+          setNotice(
+            `索引已重建：${next.reindex_chunk_count ?? 0} 个片段，当前版本 v${next.index_version}；文件已恢复为可检索。`,
+          );
+          setError(null);
+        } else if (next.reindex_status === "failed") {
+          setError(next.reindex_error ?? "重建索引失败，请稍后重试。");
+        }
+        void refreshDocuments();
+      } catch {
+        // 状态请求偶发失败不打断轮询，下一轮继续。
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [collection?.reindex_status, collectionId, refreshDocuments]);
 
   async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
@@ -275,28 +345,66 @@ export function CollectionPage() {
     }
   }
 
-  async function handleReindex() {
+  async function handleReindex(documentIds?: string[]) {
+    const target = documentIds?.length ? `选中的 ${documentIds.length} 份文件` : "整个资料集";
     if (
       !window.confirm(
-        "重建索引会重新调用 Embedding 服务，可能产生费用，耗时取决于片段数量。确认继续？",
+        `重建${target}索引会重新调用 Embedding 服务，可能产生费用，耗时取决于片段数量。确认继续？`,
       )
     ) {
       return;
     }
-    setReindexing(true);
+    setReindexPending(true);
     setError(null);
     setNotice(null);
     try {
-      const result = await reindexCollection(collectionId);
+      const result = await reindexCollection(collectionId, undefined, documentIds);
       setCollection(result);
-      setNotice(
-        `索引已重建：${result.chunk_count} 个片段，当前版本 v${result.index_version}。`,
-      );
+      setSelectedDocumentIds([]);
+      notifyReindexStarted({
+        collectionId: result.id,
+        collectionName: result.name,
+      });
     } catch (err) {
-      setError(errorMessage(err));
+      setNotice(null);
+      if (err instanceof ApiError && err.code === "REINDEX_IN_PROGRESS") {
+        setError("该资料集正在重建索引，请等待当前任务完成后再试。");
+      } else {
+        setError(errorMessage(err));
+      }
+      // 409 可能来自另一个标签页/刷新前遗留的任务，拉一次状态让页面接上。
+      try {
+        setCollection(await getCollection(collectionId));
+      } catch {
+        // 原错误信息更重要，状态同步失败不覆盖它。
+      }
     } finally {
-      setReindexing(false);
+      setReindexPending(false);
     }
+  }
+
+  function toggleDocumentSelection(document: DocumentItem) {
+    if (reindexing || document.status !== "ready" || !document.is_current) {
+      return;
+    }
+    setSelectedDocumentIds((previous) =>
+      previous.includes(document.id)
+        ? previous.filter((id) => id !== document.id)
+        : [...previous, document.id],
+    );
+  }
+
+  function toggleAllReadyDocuments() {
+    if (reindexing) {
+      return;
+    }
+    const readyIds = documents
+      .filter((document) => document.status === "ready" && document.is_current)
+      .map((document) => document.id);
+    const allSelected =
+      readyIds.length > 0 &&
+      readyIds.every((id) => selectedDocumentIds.includes(id));
+    setSelectedDocumentIds(allSelected ? [] : readyIds);
   }
 
   async function handleDeleteConversation(conversation: ConversationSummary) {
@@ -330,7 +438,7 @@ export function CollectionPage() {
   }
 
   return (
-    <div className="collection-canvas mx-auto w-full max-w-7xl space-y-5 animate-rise">
+    <div className="collection-canvas mx-auto flex w-full max-w-7xl flex-1 animate-rise flex-col gap-5">
       <CollectionHeader
         collection={collection}
         documentCount={documents.length}
@@ -338,6 +446,24 @@ export function CollectionPage() {
         onReindex={() => void handleReindex()}
         onRename={() => void handleRenameCollection()}
       />
+
+      {reindexing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-accent/20 bg-accent-wash px-4 py-3 text-sm leading-relaxed text-accent"
+        >
+          <p>
+            正在重建索引：文件暂时显示为「处理中」，离开页面不会中断，完成后会提醒。
+          </p>
+          <ProgressMeter
+            value={collection?.reindex_progress ?? 0}
+            stage={collection?.reindex_progress_stage ?? "等待重建"}
+            label="资料集重建索引进度"
+            className="mt-4 max-w-[24rem]"
+          />
+        </div>
+      )}
 
       {error && (
         <p
@@ -356,11 +482,18 @@ export function CollectionPage() {
         </p>
       )}
 
-      <div className="collection-grid min-w-0">
+      <div className="collection-grid min-h-0 min-w-0 flex-1">
         <DocumentSection
           documents={documents}
           uploading={uploading}
           importing={importing}
+          reindexing={reindexing}
+          selectedIds={selectedDocumentIds}
+          onToggleSelect={toggleDocumentSelection}
+          onToggleAll={toggleAllReadyDocuments}
+          onClearSelection={() => setSelectedDocumentIds([])}
+          onReindexSelected={() => void handleReindex(selectedDocumentIds)}
+          onReindexOne={(document) => void handleReindex([document.id])}
           onUpload={handleUpload}
           onCreateText={handleCreateText}
           onImportUrl={handleImportUrl}
@@ -370,11 +503,13 @@ export function CollectionPage() {
           onDelete={handleDeleteDocument}
         />
 
-        <ConversationSection
-          conversations={conversations}
-          onCreate={handleCreateConversation}
-          onDelete={handleDeleteConversation}
-        />
+        <div className="min-w-0 self-start">
+          <ConversationSection
+            conversations={conversations}
+            onCreate={handleCreateConversation}
+            onDelete={handleDeleteConversation}
+          />
+        </div>
       </div>
     </div>
   );

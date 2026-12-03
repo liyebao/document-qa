@@ -1,3 +1,5 @@
+/** 回收站接口。 */
+
 import { request } from "./client";
 
 export type TrashKind = "collection" | "document" | "conversation";

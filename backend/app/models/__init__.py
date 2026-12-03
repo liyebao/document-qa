@@ -1,3 +1,5 @@
+"""ORM 模型集合。"""
+
 from app.db.base import Base
 from app.models.chunk import Chunk
 from app.models.chunk_term import ChunkTerm

@@ -1,3 +1,5 @@
+"""单元测试：检索轨迹字段与旧消息兼容。"""
+
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4

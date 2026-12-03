@@ -1,3 +1,5 @@
+/** 剪贴板复制与状态反馈。 */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**

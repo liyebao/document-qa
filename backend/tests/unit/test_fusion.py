@@ -1,3 +1,5 @@
+"""单元测试：RRF 融合排序。"""
+
 import uuid
 
 from app.services.retrieval.fusion import rrf_fuse

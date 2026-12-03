@@ -1,3 +1,5 @@
+"""单元测试：PPTX 分页与标题结构。"""
+
 from io import BytesIO
 
 from pptx import Presentation

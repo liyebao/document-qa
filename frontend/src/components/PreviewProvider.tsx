@@ -1,3 +1,5 @@
+/** 预览抽屉的上下文与分栏宽度。 */
+
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -15,6 +17,7 @@ import {
   type PreviewRequest,
   type PreviewContextValue,
 } from "../lib/previewContext";
+import { DocumentChunksPanel } from "./DocumentChunksPanel";
 import { DocumentPreviewPanel } from "./DocumentPreviewPanel";
 
 // 两侧最小宽度，避免把任意一边拖成看不见。
@@ -146,7 +149,11 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        <DocumentPreviewPanel request={request} onClose={closePreview} />
+        {request?.view === "chunks" ? (
+          <DocumentChunksPanel request={request} onClose={closePreview} />
+        ) : (
+          <DocumentPreviewPanel request={request} onClose={closePreview} />
+        )}
       </div>
     </PreviewContext.Provider>
   );

@@ -1,3 +1,5 @@
+"""解析接口：TextBlock、ParseError 与文本归一化。"""
+
 import re
 from dataclasses import dataclass
 

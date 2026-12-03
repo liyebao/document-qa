@@ -1,3 +1,5 @@
+"""Agent 工具循环：让模型自主决定检索什么。"""
+
 import json
 import logging
 import re

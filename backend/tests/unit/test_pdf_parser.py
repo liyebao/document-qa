@@ -1,3 +1,5 @@
+"""单元测试：PDF 文本层与分页解析。"""
+
 from types import SimpleNamespace
 
 import pytest
@@ -137,3 +139,17 @@ def test_pdf_page_extraction_error_fails_with_page_number(monkeypatch: pytest.Mo
 
     with pytest.raises(ParseError, match="第 2 页"):
         parse_pdf(b"fake pdf")
+
+
+def test_despace_sparse_text_joins_character_split_words() -> None:
+    """逐字排版的 PDF：字母与中文被空格拆开时要合并，正常文本保持原样。"""
+    from app.services.parsers.pdf import _despace_sparse_text
+
+    spaced = "1.abu s e v . 滥 用 ， 虐 待2.bur s t v i . 突 然 发 生"
+    merged = _despace_sparse_text(spaced)
+    assert "abuse" in merged
+    assert "滥用" in merged
+    assert "突然发生" in merged
+
+    normal = "This is a normal sentence with several words."
+    assert _despace_sparse_text(normal) == normal

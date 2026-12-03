@@ -1,3 +1,5 @@
+"""单元测试：关键词召回的 SQL 条件。"""
+
 from app.services.retrieval.keyword import escape_like, extract_terms
 
 

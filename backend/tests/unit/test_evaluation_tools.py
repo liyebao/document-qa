@@ -1,3 +1,5 @@
+"""单元测试：评测脚本的指标与报告拼装。"""
+
 import json
 import math
 import sys

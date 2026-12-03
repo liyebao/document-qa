@@ -1,3 +1,5 @@
+/** 开发服务器与构建配置：端口固定、/api 代理与打包阈值。 */
+
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 

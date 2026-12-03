@@ -1,3 +1,5 @@
+"""单元测试：引用标记解析与落库。"""
+
 from app.services.answering import validate_citations
 
 

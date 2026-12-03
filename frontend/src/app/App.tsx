@@ -1,3 +1,5 @@
+/** 路由表：资料库、资料集、对话、设置与回收站。 */
+
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./Layout";
 import { CollectionsPage } from "../pages/CollectionsPage";

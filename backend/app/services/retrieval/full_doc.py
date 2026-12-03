@@ -32,6 +32,52 @@ def needs_full_document(question: str) -> bool:
     return bool(_FULL_SCAN_PATTERN.search(question))
 
 
+def fetch_spread_chunks(
+    db: Session,
+    *,
+    collection_id: uuid.UUID,
+    limit: int = 6,
+    per_document: int = 2,
+    document_ids: list[uuid.UUID] | None = None,
+) -> list[tuple[Chunk, Document]]:
+    """检索为空时按文件分散取片段：总结类问题至少能读到每份资料的开头。
+
+    ``document_ids`` 是用户在界面上选定的检索范围，兜底不能越过它。
+    """
+    conditions = [
+        Collection.id == collection_id,
+        Document.status == DOCUMENT_STATUS_READY,
+        Document.deleted_at.is_(None),
+        Document.is_enabled.is_(True),
+        Document.is_current.is_(True),
+    ]
+    if document_ids is not None:
+        conditions.append(Document.id.in_(document_ids))
+    documents = list(
+        db.scalars(
+            select(Document)
+            .join(Collection, Document.collection_id == Collection.id)
+            .where(*conditions)
+            .order_by(Document.created_at.desc())
+            .limit(max(1, limit))
+        ).all()
+    )
+    rows: list[tuple[Chunk, Document]] = []
+    for document in documents:
+        chunks = list(
+            db.scalars(
+                select(Chunk)
+                .where(Chunk.document_id == document.id)
+                .order_by(Chunk.ordinal.asc())
+                .limit(per_document)
+            ).all()
+        )
+        rows.extend((chunk, document) for chunk in chunks)
+        if len(rows) >= limit:
+            break
+    return rows[:limit]
+
+
 def fetch_document_chunks(
     db: Session,
     *,

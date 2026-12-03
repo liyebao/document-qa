@@ -1,3 +1,5 @@
+"""运行配置：从环境变量读取检索、模型与部署参数。"""
+
 import base64
 from functools import lru_cache
 from pathlib import Path

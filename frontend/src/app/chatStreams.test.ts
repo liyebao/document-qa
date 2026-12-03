@@ -1,3 +1,5 @@
+/** 单元测试：流式回答的增量合并。 */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message, MessageExchange } from "../api/types";
 import {

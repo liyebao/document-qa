@@ -1,3 +1,5 @@
+"""单元测试：各格式解析器的基本输出。"""
+
 from io import BytesIO
 
 import pytest

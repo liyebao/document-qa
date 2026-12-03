@@ -1,3 +1,5 @@
+/** 侧边栏会话行的操作菜单。 */
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

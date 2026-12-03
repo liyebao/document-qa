@@ -1,3 +1,5 @@
+"""单元测试：服务商配置序列化与密钥脱敏。"""
+
 import base64
 import uuid
 from datetime import UTC, datetime

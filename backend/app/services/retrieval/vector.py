@@ -1,3 +1,5 @@
+"""pgvector 向量召回。"""
+
 import uuid
 
 from pgvector.sqlalchemy import HALFVEC, VECTOR

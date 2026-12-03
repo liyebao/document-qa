@@ -1,10 +1,17 @@
+"""collection 表：资料集、索引版本与软删除时间。"""
+
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Uuid, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+REINDEX_STATUS_IDLE = "idle"
+REINDEX_STATUS_RUNNING = "running"
+REINDEX_STATUS_SUCCEEDED = "succeeded"
+REINDEX_STATUS_FAILED = "failed"
 
 
 class Collection(Base):
@@ -19,6 +26,18 @@ class Collection(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(120))
     embedding_dimension: Mapped[int | None] = mapped_column(Integer)
     index_version: Mapped[int] = mapped_column(Integer, default=1)
+    # 重建索引是后台长任务：状态落库后，刷新页面或离开页面都不会丢失进度。
+    reindex_status: Mapped[str] = mapped_column(
+        String(16), default=REINDEX_STATUS_IDLE, server_default=REINDEX_STATUS_IDLE
+    )
+    reindex_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reindex_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reindex_error: Mapped[str | None] = mapped_column(Text)
+    reindex_chunk_count: Mapped[int | None] = mapped_column(Integer)
+    reindex_progress: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
+    reindex_progress_stage: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

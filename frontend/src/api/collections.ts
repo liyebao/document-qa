@@ -1,7 +1,8 @@
+/** 资料集与会话的接口封装。 */
+
 import { request } from "./client";
 import type {
   CollectionOut,
-  CollectionReindexResult,
   CollectionSummary,
   ConversationSummary,
 } from "./types";
@@ -35,11 +36,15 @@ export function deleteCollection(id: string): Promise<void> {
 export function reindexCollection(
   id: string,
   providerKey?: string,
-): Promise<CollectionReindexResult> {
-  return request<CollectionReindexResult>(`/collections/${id}/reindex`, {
+  documentIds?: string[],
+): Promise<CollectionOut> {
+  // 后端只做校验与状态标记，立即返回 202；实际重建在后台继续。
+  return request<CollectionOut>(`/collections/${id}/reindex`, {
     method: "POST",
-    body: JSON.stringify({ provider_key: providerKey ?? null }),
-    timeoutMs: 600000,
+    body: JSON.stringify({
+      provider_key: providerKey ?? null,
+      document_ids: documentIds?.length ? documentIds : null,
+    }),
   });
 }
 

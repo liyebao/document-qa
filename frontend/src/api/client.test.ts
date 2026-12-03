@@ -1,3 +1,5 @@
+/** 单元测试：请求客户端的错误解析与重试。 */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, errorMessage, request } from "./client";
 

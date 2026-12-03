@@ -1,3 +1,5 @@
+"""单元测试：滑动窗口限流。"""
+
 import pytest
 
 from app.core.errors import AppError

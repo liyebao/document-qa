@@ -1,3 +1,5 @@
+"""会话、消息与引用的请求/响应结构。"""
+
 import uuid
 from datetime import datetime
 

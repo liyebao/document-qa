@@ -1,3 +1,5 @@
+"""单元测试：切片长度、重叠与标题层级。"""
+
 from app.services.chunking import chunk_blocks, estimate_tokens
 from app.services.parsers.base import TextBlock
 
@@ -44,3 +46,19 @@ def test_chunk_blocks_ignore_empty_blocks() -> None:
     )
     assert len(chunks) == 1
     assert "有效内容" in chunks[0].text
+
+
+def test_merged_chunk_keeps_section_headings() -> None:
+    """两个小节被合并进同一块时，小节标题必须留在正文里。"""
+    from app.services.parsers.base import TextBlock
+
+    blocks = [
+        TextBlock(text="第一个误解的正文。", heading_path="开篇 > 误解一：以为要训练"),
+        TextBlock(text="第二个误解的正文。", heading_path="开篇 > 误解二：以为丢给模型"),
+        TextBlock(text="第三个误解的正文。", heading_path="开篇 > 误解三：以为本地效果差"),
+    ]
+    chunks = chunk_blocks(blocks, target_tokens=1000, min_tokens=1000)
+    assert len(chunks) == 1
+    assert "误解一" in chunks[0].text
+    assert "误解二" in chunks[0].text
+    assert "误解三" in chunks[0].text

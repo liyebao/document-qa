@@ -1,3 +1,5 @@
+"""搜索结果的响应结构。"""
+
 import uuid
 from typing import Literal
 

@@ -1,3 +1,5 @@
+/** 引用来源分组列表，点击打开原文预览。 */
+
 import { useMemo } from "react";
 import type { Citation } from "../api/types";
 import { citationPage } from "../lib/citationLink";

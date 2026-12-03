@@ -1,4 +1,7 @@
+/** 模型角色（对话、向量、重排）配置展示。 */
+
 import type { EffectiveModel, ModelProviderSettings } from "../api/types";
+import { Select } from "./Select";
 
 interface RoleOption {
   id: string;
@@ -34,20 +37,23 @@ function RoleRow({
         <p className="mt-1 text-xs text-ink-mute">{hint}</p>
       </div>
       {options.length > 0 && (
-        <select
+        <Select
           value={effective?.config_id ?? ""}
-          onChange={(event) => onRoleChange(role, event.target.value)}
+          onChange={(value) => onRoleChange(role, value)}
           disabled={busy}
-          className="field-select w-full sm:max-w-xs"
-          aria-label={`更换${label}`}
-        >
-          {!effective && <option value="">选择模型</option>}
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          ariaLabel={`更换${label}`}
+          placeholder="选择模型"
+          options={[
+            ...(!effective
+              ? [{ value: "", label: "选择模型", description: "从已配置的模型中选择" }]
+              : []),
+            ...options.map((option) => ({
+              value: option.id,
+              label: option.label,
+              description: "切换后立即用于新的检索或回答",
+            })),
+          ]}
+        />
       )}
     </div>
   );

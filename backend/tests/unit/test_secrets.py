@@ -1,3 +1,5 @@
+"""单元测试：主密钥加载与加解密。"""
+
 import base64
 
 import pytest

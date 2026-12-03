@@ -1,3 +1,5 @@
+/** 全局错误边界，渲染失败时兜底。 */
+
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface Props {

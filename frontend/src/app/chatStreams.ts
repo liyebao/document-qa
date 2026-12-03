@@ -1,3 +1,5 @@
+/** 流式回答的增量状态合并。 */
+
 import { useSyncExternalStore } from "react";
 import { errorMessage } from "../api/client";
 import { sendMessageStream } from "../api/conversations";

@@ -1,3 +1,5 @@
+/** 回答状态提示条（失败、无依据）。 */
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {

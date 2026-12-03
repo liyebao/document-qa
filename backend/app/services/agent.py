@@ -1,3 +1,5 @@
+"""问答 Agent：检索、证据选择、全文补证与上下文拼装。"""
+
 import logging
 import re
 import time
@@ -351,7 +353,7 @@ class DocumentQAAgent:
             lines.append(f"- 《{document.filename}》{source_location(chunk)}：{text}")
         return "\n".join(lines)
 
-    def select_evidence(self) -> list[EvidenceItem]:
+    def select_evidence(self, *, keep_if_rejected: bool = False) -> list[EvidenceItem]:
         """对所有子问题的召回统一做 RRF，再按策略重排并做多样性选择。"""
         settings = get_settings()
         fused = rrf_fuse(self._ranked_lists, k=settings.rrf_k)
@@ -359,8 +361,14 @@ class DocumentQAAgent:
 
         if candidates:
             reranked = self._apply_rerank(candidates)
-            if reranked is not None:
+            if reranked is None:
+                pass
+            elif reranked:
                 candidates = reranked
+            elif not keep_if_rejected:
+                # 判证一条都没保留时如实回答"资料里没有"。
+                candidates = []
+            # keep_if_rejected：总结类问题判证容易全否，保留 RRF 顺序交给模型判断。
             candidates = self._apply_diversity(candidates)
 
         evidence: list[EvidenceItem] = []
@@ -705,6 +713,64 @@ class DocumentQAAgent:
             )
             if note:
                 self.table_stats[document.id] = note
+
+    def ensure_document_coverage(self, max_documents: int = 4) -> int:
+        """总结类问题给每份资料补一条代表片段，避免只答到排名第一的文件。"""
+        covered = {item.document.id for item in self.evidence}
+        rows = full_doc.fetch_spread_chunks(
+            self.db,
+            collection_id=self.collection.id,
+            limit=max(1, max_documents),
+            per_document=1,
+            document_ids=self.document_ids,
+        )
+        added = 0
+        for chunk, document in rows:
+            if document.id in covered:
+                continue
+            self._chunks[chunk.id] = (chunk, document)
+            self._chunk_queries.setdefault(chunk.id, set()).add(EXPANSION_QUERY_INDEX)
+            self.evidence.append(
+                EvidenceItem(
+                    index=len(self.evidence) + 1,
+                    chunk=chunk,
+                    document=document,
+                    rrf_score=0.0,
+                    query_indices={EXPANSION_QUERY_INDEX},
+                )
+            )
+            covered.add(document.id)
+            added += 1
+            if added >= max_documents:
+                break
+        return added
+
+    def ensure_evidence_fallback(self, limit: int = 6) -> int:
+        """检索结果为空时，按文件各取开头片段兜底，避免直接回「无法确认」。"""
+        if self.evidence:
+            return 0
+        rows = full_doc.fetch_spread_chunks(
+            self.db,
+            collection_id=self.collection.id,
+            limit=limit,
+            document_ids=self.document_ids,
+        )
+        added = 0
+        for chunk, document in rows:
+            self._chunks[chunk.id] = (chunk, document)
+            self._chunk_queries.setdefault(chunk.id, set()).add(EXPANSION_QUERY_INDEX)
+            self.evidence.append(
+                EvidenceItem(
+                    index=len(self.evidence) + 1,
+                    chunk=chunk,
+                    document=document,
+                    rrf_score=0.0,
+                    query_indices={EXPANSION_QUERY_INDEX},
+                )
+            )
+            added += 1
+        self.full_scan_chunks += added
+        return added
 
     def fill_missing_references(self, question: str) -> int:
         """问题点名结构编号时，把证据里缺失的编号原文补齐。

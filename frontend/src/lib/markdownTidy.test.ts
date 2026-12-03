@@ -1,3 +1,5 @@
+/** 单元测试：Markdown 清洗。 */
+
 import { describe, expect, it } from "vitest";
 import { tidyMarkdown } from "./markdownTidy";
 

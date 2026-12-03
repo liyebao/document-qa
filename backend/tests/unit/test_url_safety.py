@@ -1,3 +1,5 @@
+"""单元测试：URL 抓取的内网地址拦截。"""
+
 import ipaddress
 import socket
 
@@ -14,6 +16,8 @@ def _dns_info(address: str, port: int) -> tuple[int, int, int, str, tuple[str, i
     family = socket.AF_INET6 if ":" in address else socket.AF_INET
     return family, socket.SOCK_STREAM, 6, "", (address, port)
 
+
+_ARTICLE_BODY = "统一开放的交通运输市场是有效衔接供需、促进国民经济循环畅通的重要基础。" * 8
 
 def test_validate_url_rejects_non_http_schemes() -> None:
     for url in ("file:///etc/passwd", "ftp://example.com/a", "javascript:alert(1)"):
@@ -80,11 +84,11 @@ def test_fetch_pins_validated_ip_and_preserves_host_and_sni(monkeypatch: pytest.
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
     monkeypatch.setattr(url_module.httpx, "Client", client_with_mock_transport)
-    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: "报告正文")
+    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: _ARTICLE_BODY)
 
     page = fetch_page("https://example.com:8443/report")
 
-    assert page.content == "报告正文"
+    assert page.content == _ARTICLE_BODY
     assert page.final_url == "https://example.com:8443/report"
     assert dns_calls == ["example.com"]
 
@@ -113,11 +117,11 @@ def test_fetch_tries_other_validated_addresses_after_connect_failure(
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
     monkeypatch.setattr(url_module.httpx, "Client", client_with_mock_transport)
-    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: "备用地址正文")
+    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: _ARTICLE_BODY)
 
     page = fetch_page("https://example.com/report")
 
-    assert page.content == "备用地址正文"
+    assert page.content == _ARTICLE_BODY
     assert seen == ["93.184.216.34", "8.8.8.8"]
     assert dns_calls == ["example.com"]
 
@@ -139,11 +143,11 @@ def test_fetch_uses_idna_ascii_for_host_and_sni(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
     monkeypatch.setattr(url_module.httpx, "Client", client_with_mock_transport)
-    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: "国际化域名正文")
+    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: _ARTICLE_BODY)
 
     page = fetch_page("https://bücher.example/report")
 
-    assert page.content == "国际化域名正文"
+    assert page.content == _ARTICLE_BODY
 
 
 def test_fetch_repins_and_revalidates_every_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,7 +173,7 @@ def test_fetch_repins_and_revalidates_every_redirect(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_dns)
     monkeypatch.setattr(url_module.httpx, "Client", client_with_mock_transport)
-    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: "第二跳正文")
+    monkeypatch.setattr(url_module.trafilatura, "extract", lambda *_args, **_kwargs: _ARTICLE_BODY)
 
     page = fetch_page("https://one.example/start")
 
@@ -209,3 +213,18 @@ def test_redirect_to_private_address_is_rejected_before_request(monkeypatch: pyt
 
     assert exc.value.code == "URL_FORBIDDEN"
     assert calls == 1
+
+
+def test_navigation_only_pages_are_rejected() -> None:
+    """只抓到导航/页眉的网页不能当作正文入库。"""
+    from app.services.sources.url import _looks_like_navigation
+
+    nav = "首页 | 简 | 繁 | EN | 登录 个人中心 退出 | 邮箱 | 无障碍 EN https://www.gov.cn/"
+    assert _looks_like_navigation(nav)
+
+    article = (
+        "中共中央办公厅 国务院办公厅关于加快建设统一开放的交通运输市场的意见。"
+        "统一开放的交通运输市场是有效衔接供需、促进国民经济循环畅通的重要基础。"
+        "为深化综合交通运输体系改革，经党中央、国务院同意，现提出如下意见。"
+    )
+    assert not _looks_like_navigation(article)

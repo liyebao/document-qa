@@ -1,3 +1,5 @@
+/** 侧边栏：导航、最近会话、主题切换与回收站入口。 */
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SidebarSearch } from "../components/SidebarSearch";
@@ -33,24 +35,30 @@ import {
 
 const COLLAPSED_GROUPS_STORAGE_KEY = "kb:sidebar-collapsed-groups";
 
+export function BrandGlyph({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M6 4 16 13 26 4M16 13v16M4 11 9 25 16 13 23 26 28 10"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-3">
       <span
-        className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_#2563eb] ${
+        className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_rgb(var(--accent)/0.65)] ${
           compact ? "h-8 w-8" : "h-9 w-9"
         }`}
         aria-hidden="true"
       >
-        <svg viewBox="0 0 32 32" fill="none" className="h-6 w-6">
-          <path d="M8 8v16M24 8v16M8 16h16" stroke="currentColor" strokeWidth="2" />
-          <path
-            d="m12 12 4 4-4 4M20 12l-4 4 4 4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            opacity=".65"
-          />
-        </svg>
+        <BrandGlyph />
       </span>
       <span className="flex min-w-0 flex-col">
         <span
@@ -60,8 +68,8 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
         >
           个人知识库
         </span>
-        <span className="mt-1 truncate font-mono text-[0.5625rem] font-semibold uppercase tracking-[0.18em] text-ink-mute">
-          Knowledge workspace
+        <span className="mt-1 truncate text-ui-2xs font-medium tracking-[0.12em] text-ink-mute">
+          知识工作台
         </span>
       </span>
     </span>
@@ -78,15 +86,33 @@ function LibraryIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       className={iconClass()}
     >
-      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5z" />
-      <path d="M10 4h4.5A1.5 1.5 0 0 1 16 5.5v13a1.5 1.5 0 0 1-1.5 1.5H10z" />
-      <path d="m17.4 6.2 2.2 12.4" />
+      <rect x="7" y="3.5" width="12" height="15" rx="2.5" />
+      <path d="M10 7.5h6M10 11h6M10 14.5h3.5" />
+      <path d="M4.5 7v11.5A2.5 2.5 0 0 0 7 21h9" />
+    </svg>
+  );
+}
+
+function CollectionStackIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-4 w-4"
+    >
+      <path d="m12 3 8 4-8 4-8-4 8-4Z" />
+      <path d="m4 12 8 4 8-4M4 16l8 4 8-4" />
     </svg>
   );
 }
@@ -97,14 +123,15 @@ function SettingsIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       className={iconClass()}
     >
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.46V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.46-.97H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 8.84 4.7h.08A1.6 1.6 0 0 0 9.9 3.24V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 .97 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08c.24.58.8.97 1.43.97H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5.97z" />
+      <path d="M4 7h6M14 7h6M4 17h10M18 17h2" />
+      <circle cx="12" cy="7" r="2" />
+      <circle cx="16" cy="17" r="2" />
     </svg>
   );
 }
@@ -115,14 +142,16 @@ function ModelIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       className={iconClass()}
     >
-      <path d="m12 3 8 4v10l-8 4-8-4V7z" />
-      <path d="m4 7 8 4 8-4M12 11v10" />
+      <rect x="3.5" y="3.5" width="6" height="6" rx="1.8" />
+      <rect x="14.5" y="3.5" width="6" height="6" rx="1.8" />
+      <rect x="9" y="14.5" width="6" height="6" rx="1.8" />
+      <path d="M9.5 6.5h5M6.5 9.5v3a2 2 0 0 0 2 2h1M17.5 9.5v3a2 2 0 0 1-2 2h-1" />
     </svg>
   );
 }
@@ -296,11 +325,11 @@ function ChevronIcon({ open }: { open: boolean }) {
 }
 
 const NAV_BASE =
-  "group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition duration-200 ease-out";
+  "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-ui-sm font-medium transition duration-200 ease-out";
 
-/** 折叠态图标按钮的统一外观，与展开态 NAV_BASE 的高度（36px）保持一致。 */
+/** 折叠态图标按钮的统一外观，与展开态导航项的高度保持一致。 */
 const RAIL_BUTTON =
-  "relative flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft transition duration-200 ease-out hover:bg-paper hover:text-ink";
+  "relative flex h-9 w-9 items-center justify-center rounded-xl text-ink-soft transition duration-200 ease-out hover:bg-paper-deep hover:text-ink";
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: () => JSX.Element }[] = [
   { value: "light", label: "浅色", Icon: SunIcon },
@@ -412,6 +441,15 @@ export function Sidebar({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchTargets, setBatchTargets] = useState<ConversationTarget[] | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [searchFocusRequested, setSearchFocusRequested] = useState(false);
+
+  useEffect(() => {
+    if (collapsed || !searchFocusRequested) {
+      return;
+    }
+    const timer = window.setTimeout(() => setSearchFocusRequested(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [collapsed, searchFocusRequested]);
 
   useEffect(() => {
     try {
@@ -522,17 +560,9 @@ export function Sidebar({
           onClick={onNavigate}
           aria-label="个人知识库首页"
           data-tip="个人知识库"
-          className="rail-tip flex h-9 w-9 items-center justify-center rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_#2563eb]"
+          className="rail-tip flex h-9 w-9 items-center justify-center rounded-[10px] bg-accent text-white shadow-[0_8px_20px_-12px_rgb(var(--accent)/0.65)]"
         >
-          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="h-6 w-6">
-            <path d="M8 8v16M24 8v16M8 16h16" stroke="currentColor" strokeWidth="2" />
-            <path
-              d="m12 12 4 4-4 4M20 12l-4 4 4 4"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              opacity=".65"
-            />
-          </svg>
+          <BrandGlyph />
         </Link>
 
         {onToggleCollapsed ? (
@@ -551,9 +581,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => {
-            // 折叠态下没有输入框，先展开再把焦点交给搜索框（等一帧让展开后的节点渲染出来）。
+            setSearchFocusRequested(true);
             onToggleCollapsed?.();
-            window.setTimeout(() => searchInputRef.current?.focus(), 0);
           }}
           aria-label="搜索对话、文件与资料集"
           data-tip="搜索"
@@ -567,7 +596,7 @@ export function Sidebar({
           onClick={onNewConversation}
           aria-label="新建对话"
           data-tip="新建对话"
-          className="mt-2 flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white shadow-sm transition duration-200 ease-out hover:bg-accent-dark"
+          className="mt-2 flex h-9 w-9 items-center justify-center rounded-xl border border-ink-line bg-paper-card/70 text-ink shadow-sm transition duration-200 ease-out hover:border-accent/30 hover:bg-paper-deep hover:text-accent"
         >
           <PlusIcon />
         </button>
@@ -655,20 +684,29 @@ export function Sidebar({
         </div>
       </div>
 
-      <SidebarSearch inputRef={searchInputRef} onNavigate={onNavigate} />
+      <SidebarSearch
+        inputRef={searchInputRef}
+        autoFocus={searchFocusRequested}
+        onNavigate={onNavigate}
+      />
 
       <div className="shrink-0 px-3 pt-2">
         <button
           type="button"
           onClick={onNewConversation}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 ease-out hover:bg-accent-dark"
+          className="group flex w-full items-center gap-2.5 rounded-xl border border-ink-line bg-paper-card/70 px-3 py-2.5 text-ui-sm font-semibold text-ink shadow-sm transition duration-200 ease-out hover:border-accent/30 hover:bg-paper-deep hover:text-accent"
         >
-          <PlusIcon />
-          新建对话
+          <span className="flex h-5 w-5 items-center justify-center rounded-md border border-ink-line bg-paper-card text-ink-soft transition group-hover:border-accent/20 group-hover:text-accent">
+            <PlusIcon />
+          </span>
+          <span>新建对话</span>
         </button>
       </div>
 
-      <nav aria-label="主导航" className="mt-3 flex shrink-0 flex-col gap-0.5 px-2">
+      <nav
+        aria-label="主导航"
+        className="mx-3 mt-4 flex shrink-0 flex-col gap-0.5 rounded-2xl border border-ink-line/80 bg-paper-card/55 p-1.5"
+      >
         {navItems.map(({ to, label, active, Icon }) => (
           <Link
             key={to}
@@ -677,12 +715,15 @@ export function Sidebar({
             aria-current={active ? "page" : undefined}
             className={`${NAV_BASE} ${
               active
-                ? "bg-accent-wash text-accent"
-                : "text-ink-soft hover:bg-paper hover:text-ink"
+                ? "bg-accent-wash text-accent shadow-sm"
+                : "text-ink-soft hover:bg-paper-deep hover:text-ink"
             }`}
           >
             <Icon />
-            {label}
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {active ? (
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+            ) : null}
           </Link>
         ))}
       </nav>
@@ -713,7 +754,7 @@ export function Sidebar({
             </>
           ) : (
             <>
-              <h2 className="text-ui-sm font-semibold tracking-[0.16em] text-ink-mute">
+              <h2 className="text-ui-xs font-semibold tracking-[0.08em] text-ink-mute">
                 最近
               </h2>
               <div className="flex items-center gap-1.5">
@@ -800,7 +841,7 @@ export function Sidebar({
             type="button"
             onClick={requestBatchDelete}
             disabled={selectedIds.length === 0}
-            className="btn w-full bg-vermilion text-paper hover:bg-vermilion-dark disabled:bg-paper-deep disabled:text-ink-mute"
+            className="btn-danger w-full disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
           >
             删除选中{selectedIds.length > 0 ? `（${selectedIds.length}）` : ""}
           </button>
@@ -811,7 +852,7 @@ export function Sidebar({
               className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition duration-200 ease-out ${
                 pathname === "/trash"
                   ? "bg-accent-wash text-accent"
-                  : "text-ink-soft hover:bg-paper hover:text-ink"
+                  : "text-ink-soft hover:bg-paper-deep hover:text-ink"
               }`}
             >
               <TrashIcon />
@@ -917,7 +958,7 @@ function RecentCollectionSection({
           onClick={onToggleCollapsed}
           aria-expanded={!collapsed}
           aria-controls={listId}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-paper"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-paper-deep"
         >
           <ChevronIcon open={!collapsed} />
           <span className="min-w-0 flex-1 truncate text-ui-sm font-semibold tracking-[0.02em] text-ink-soft">
@@ -932,9 +973,9 @@ function RecentCollectionSection({
             to={`/collections/${group.collectionId}`}
             title="查看资料库文件"
             aria-label={`查看 ${group.label} 的资料库文件`}
-            className="shrink-0 rounded-lg p-1.5 text-ink-mute transition hover:bg-paper hover:text-accent"
+            className="shrink-0 rounded-lg p-1.5 text-ink-mute transition hover:bg-paper-deep hover:text-accent"
           >
-            <LibraryIcon />
+            <CollectionStackIcon />
           </Link>
         ) : null}
       </h3>
@@ -958,7 +999,9 @@ function RecentCollectionSection({
                         : "text-ink-soft group-hover:text-ink"
                     }`}
                   >
-                    <span className="truncate">{item.title}</span>
+                    <span className="truncate" title={item.title}>
+                      {item.title}
+                    </span>
                     {answerStatus ? <AnswerBadge status={answerStatus} /> : null}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-ink-mute">
@@ -971,20 +1014,17 @@ function RecentCollectionSection({
                 return (
                   <li key={item.id}>
                     <label
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg py-2 pl-2 pr-3 transition duration-200 ease-out ${
-                        checked ? "bg-accent-wash" : "hover:bg-paper"
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg py-2 pl-3 pr-3 transition duration-200 ease-out ${
+                        checked ? "bg-accent-wash" : "hover:bg-paper-deep"
                       }`}
                     >
-                      {/* 勾选框占住原「问」头像的 32px 位置，切换模式时标题不跳位。 */}
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center">
-                        <input
-                          type="checkbox"
-                          className="checkbox"
-                          checked={checked}
-                          onChange={() => onToggleSelect(item.id)}
-                          aria-label={`选择「${item.title}」`}
-                        />
-                      </span>
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleSelect(item.id)}
+                        aria-label={`选择「${item.title}」`}
+                      />
                       {label}
                     </label>
                   </li>
@@ -998,20 +1038,16 @@ function RecentCollectionSection({
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     title={`${item.title} · ${formatActivityLabel(item, now)}`}
-                    className={`flex items-center gap-2.5 rounded-lg py-2 pl-2 pr-8 transition duration-200 ease-out ${
-                      active ? "bg-accent-wash" : "hover:bg-paper"
+                    className={`relative flex items-center gap-2 rounded-lg py-2 pl-3 pr-8 transition duration-200 ease-out ${
+                      active ? "bg-accent-wash" : "hover:bg-paper-deep"
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
-                        active
-                          ? "bg-paper-card text-accent shadow-sm"
-                          : "bg-paper text-ink-mute group-hover:text-accent"
-                      }`}
-                    >
-                      问
-                    </span>
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-r-full bg-accent"
+                      />
+                    ) : null}
                     {label}
                   </Link>
                   <button

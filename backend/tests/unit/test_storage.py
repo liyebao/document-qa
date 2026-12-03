@@ -1,3 +1,5 @@
+"""单元测试：落盘路径、扩展名与内容校验。"""
+
 import io
 import zipfile
 

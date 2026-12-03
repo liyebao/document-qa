@@ -1,11 +1,13 @@
+"""Alembic 运行时入口：读取应用配置中的数据库 URL 并执行迁移。"""
+
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import create_engine, pool
 
+import app.models  # noqa: F401  确保模型注册到 Base.metadata
+from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
-import app.models  # noqa: F401  确保模型注册到 Base.metadata
 
 config = context.config
 

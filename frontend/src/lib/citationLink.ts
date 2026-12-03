@@ -1,3 +1,5 @@
+/** 引用链接生成与页码、位置解析。 */
+
 import { documentFileUrl } from "../api/documents";
 import type { Citation } from "../api/types";
 

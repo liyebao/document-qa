@@ -1,3 +1,5 @@
+/** 单元测试：请求序号防串号。 */
+
 import { describe, expect, it } from "vitest";
 import { createRequestSequence } from "./requestSequence";
 

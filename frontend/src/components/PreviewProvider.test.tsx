@@ -1,3 +1,5 @@
+/** 单元测试：预览抽屉的开关与宽度。 */
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";

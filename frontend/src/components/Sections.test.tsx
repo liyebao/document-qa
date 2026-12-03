@@ -1,3 +1,5 @@
+/** 单元测试：资料集详情页的分区渲染。 */
+
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,6 +23,13 @@ const COLLECTION: CollectionSummary = {
   embedding_model: "text-embedding-3-small",
   embedding_dimension: 1536,
   index_version: 2,
+  reindex_status: "idle",
+  reindex_started_at: null,
+  reindex_finished_at: null,
+  reindex_error: null,
+  reindex_chunk_count: null,
+  reindex_progress: 0,
+  reindex_progress_stage: null,
   created_at: "2026-11-12T10:00:00Z",
   document_count: 2,
 };
@@ -33,6 +42,12 @@ const DOCUMENT: DocumentItem = {
   checksum: "abc",
   version: 1,
   status: "ready",
+  progress: 100,
+  progress_stage: "已完成",
+  reindex_status: null,
+  reindex_progress: 0,
+  reindex_progress_stage: null,
+  reindex_error: null,
   failure_reason: null,
   source_type: "upload",
   source_url: null,
@@ -126,6 +141,13 @@ describe("page sections", () => {
         documents={[DOCUMENT]}
         uploading={false}
         importing={false}
+        reindexing={false}
+        selectedIds={[]}
+        onToggleSelect={noop}
+        onToggleAll={noop}
+        onClearSelection={noop}
+        onReindexSelected={noop}
+        onReindexOne={noop}
         onUpload={noop}
         onCreateText={noopAsync}
         onImportUrl={noopAsync}
@@ -140,6 +162,33 @@ describe("page sections", () => {
     expect(html).toContain("添加文件");
     expect(html).toContain("粘贴文本");
     expect(html).toContain("导入链接");
+  });
+
+  it("shows ready files as processing while reindexing", () => {
+    const html = renderToStaticMarkup(
+      <DocumentSection
+        documents={[DOCUMENT]}
+        uploading={false}
+        importing={false}
+        reindexing
+        selectedIds={[]}
+        onToggleSelect={noop}
+        onToggleAll={noop}
+        onClearSelection={noop}
+        onReindexSelected={noop}
+        onReindexOne={noop}
+        onUpload={noop}
+        onCreateText={noopAsync}
+        onImportUrl={noopAsync}
+        onReplace={noop}
+        onToggle={noop}
+        onRetry={noop}
+        onDelete={noop}
+      />,
+    );
+
+    expect(html).toContain("处理中");
+    expect(html).not.toContain("可检索");
   });
 
   it("renders provider editor and saved configuration", () => {

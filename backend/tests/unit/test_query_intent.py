@@ -157,3 +157,10 @@ def test_topic_probe_detects_short_labels() -> None:
     assert not query_intent.is_topic_probe("第71条说什么")
     assert not query_intent.is_topic_probe("有多少家参会企业")
     assert not query_intent.is_topic_probe("请列出本地知识库七步流程的全部环节")
+
+
+def test_summary_question_detection() -> None:
+    assert query_intent.is_summary_question("这份资料的核心结论是什么？")
+    assert query_intent.is_summary_question("帮我总结一下这三份文件")
+    assert query_intent.is_summary_question("资料整体讲了什么")
+    assert not query_intent.is_summary_question("第71条说什么")

@@ -1,3 +1,5 @@
+"""公共依赖：当前用户、资料集/文件/会话校验与上传限流。"""
+
 import uuid
 
 from fastapi import Depends

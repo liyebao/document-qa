@@ -1,10 +1,17 @@
+/** 预览请求的上下文与格式推断。 */
+
 import { createContext, useContext } from "react";
+
+/** 右侧抽屉展示原文还是切片列表。 */
+export type PreviewView = "file" | "chunks";
 
 /** 打开预览抽屉时需要的定位信息。 */
 export interface PreviewRequest {
   documentId: string;
   filename: string;
   format: string;
+  /** 不传按原文预览处理，保持引用跳转的旧行为。 */
+  view?: PreviewView;
   /** PDF 跳转页码；其它格式忽略。 */
   page?: number | null;
   /** 命中的片段，用于在文本预览里整块高亮。 */

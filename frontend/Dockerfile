@@ -1,3 +1,4 @@
+# 前端镜像：Node 构建产物交由 Nginx 托管。
 # 国内网络无法直连 Docker Hub 时使用镜像代理；可直连时改回 node:20-alpine。
 FROM docker.m.daocloud.io/library/node:20-alpine AS build
 

@@ -1,3 +1,5 @@
+"""单元测试：向量检索表达式与维度过滤。"""
+
 from app.services.retrieval.vector import _distance_and_dimension_filter
 
 

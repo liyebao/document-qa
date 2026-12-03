@@ -1,3 +1,5 @@
+"""pytest 公共夹具：测试数据库、会话与应用客户端。"""
+
 import base64
 import os
 import sys

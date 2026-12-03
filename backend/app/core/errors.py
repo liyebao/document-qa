@@ -1,3 +1,5 @@
+"""统一错误码、AppError 与全局异常处理。"""
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 

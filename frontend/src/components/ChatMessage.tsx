@@ -1,3 +1,5 @@
+/** 消息卡片：回答正文、检索过程与引用列表。 */
+
 import { memo } from "react";
 import type { Message } from "../api/types";
 import { useCopyState } from "../lib/clipboard";
@@ -129,7 +131,7 @@ function ChatMessageBase({
   if (isUser) {
     return (
       <div className="group flex animate-rise flex-col items-end gap-1.5">
-        <div className="max-w-[88%] rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm leading-7 text-white shadow-[0_12px_28px_-22px_rgb(var(--accent))] selection:bg-white selection:text-accent sm:max-w-[76%]">
+        <div className="max-w-[88%] rounded-2xl rounded-br-md border border-bubble-border/70 bg-bubble px-4 py-3 text-sm leading-7 text-bubble-text shadow-[0_14px_30px_-24px_rgb(var(--bubble-border))] selection:bg-bubble-text selection:text-bubble sm:max-w-[76%]">
           <p className="whitespace-pre-wrap break-words text-pretty">{message.content}</p>
         </div>
         {!streaming && (

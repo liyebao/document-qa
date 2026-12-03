@@ -1,3 +1,5 @@
+"""纯文本解析。"""
+
 import re
 from pathlib import Path
 

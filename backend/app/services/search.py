@@ -1,3 +1,5 @@
+"""全局搜索：会话标题与文件名。"""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

@@ -1,3 +1,5 @@
+/** 文件处理状态标签。 */
+
 const STATUS_MAP: Record<string, { label: string; dot: string; text: string }> = {
   uploading: { label: "上传中", dot: "bg-sky-500", text: "text-sky-700" },
   processing: { label: "处理中", dot: "bg-ochre animate-blink", text: "text-ochre" },

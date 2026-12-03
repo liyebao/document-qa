@@ -1,3 +1,5 @@
+"""单元测试：片段前后文拼装。"""
+
 import uuid
 from types import SimpleNamespace
 

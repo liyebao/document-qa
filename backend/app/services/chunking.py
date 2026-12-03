@@ -1,3 +1,5 @@
+"""切片：标题层级、表格行、重叠与面包屑。"""
+
 import hashlib
 import re
 from dataclasses import dataclass
@@ -147,10 +149,31 @@ def _breadcrumb(
     return "｜".join(parts)
 
 
+def _leaf_heading(heading_path: str) -> str:
+    """章节路径的最后一级：切片里只标当前小节名，避免整条路径反复出现。"""
+    parts = [part.strip() for part in (heading_path or "").split(">") if part.strip()]
+    return parts[-1] if parts else ""
+
+
 def _make_chunk(
     blocks: list[TextBlock], ordinal: int, *, document_title: str = ""
 ) -> ChunkData:
-    text = "\n\n".join(block.text.strip() for block in blocks if block.text.strip()).strip()
+    # 标题必须进正文：只放在 heading_path 里时，合并后的块看不到小节名，
+    # 模型就答不出「第三个误解」这类按小节指代的问题。
+    parts: list[str] = []
+    previous_heading = ""
+    for block in blocks:
+        body = block.text.strip()
+        if not body:
+            continue
+        leaf = _leaf_heading(block.heading_path)
+        # 正文自己就以小节名开头时（Markdown 标题被保留成段落），不再重复加标记。
+        already_labelled = bool(leaf) and (body.startswith(leaf) or leaf in body[:40])
+        if leaf and leaf != previous_heading and not already_labelled:
+            parts.append(f"【{leaf}】")
+            previous_heading = leaf
+        parts.append(body)
+    text = "\n\n".join(parts).strip()
     heading_path = next(
         (block.heading_path for block in blocks if block.heading_path), ""
     )

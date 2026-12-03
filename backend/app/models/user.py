@@ -1,3 +1,5 @@
+"""user 表：单用户模式下的本地用户与显示名。"""
+
 import uuid
 from datetime import datetime
 

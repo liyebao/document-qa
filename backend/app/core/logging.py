@@ -1,3 +1,5 @@
+"""日志格式与检索轨迹日志器。"""
+
 import logging
 from logging.handlers import RotatingFileHandler
 

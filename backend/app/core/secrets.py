@@ -1,3 +1,5 @@
+"""主密钥加载与 API Key 的 AES-GCM 加解密。"""
+
 import base64
 import logging
 import os

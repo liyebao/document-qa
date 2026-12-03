@@ -231,6 +231,7 @@ WSL2 默认开启 localhost 转发，`.env` 保持 `localhost:5432` 即可；不
 - 后端和前端日志直接输出在各自终端，没有 `docker compose logs`。
 - 备份改用本机 `pg_dump`，命令去掉 `docker compose exec db` 前缀（见第 6 节）。
 - 需要异步入库时，在 `.env` 设置 `INGESTION_MODE=worker` 并另开终端运行 `python -m app.worker`，没有 Compose 的 `worker` 服务。
+- 重建索引同样写入 `processing_jobs`：worker 模式由 `python -m app.worker` 消费；inline 模式由后端内置的 reindex runner 消费，后端重启后会重新入队续跑。
 
 ## 6. 数据库备份与恢复
 

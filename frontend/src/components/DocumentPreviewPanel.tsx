@@ -1,3 +1,5 @@
+/** 右侧文档预览抽屉：原文、渲染 HTML、图片与 PDF 分支。 */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentFileUrl, documentRenderUrl } from "../api/documents";
 import { useFocusTrap } from "../app/useFocusTrap";
@@ -215,7 +217,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
         aria-label={`${request.filename} 预览`}
         // 宽度由 PreviewProvider 的 --preview-width 控制（分隔条可拖），
         // 再叠 min/max 兜底，防止拖到任意一边看不见。
-        className="fixed inset-0 z-50 flex w-full flex-col bg-white md:static md:z-auto md:w-[var(--preview-width)] md:min-w-[320px] md:max-w-[72%] md:shrink-0 md:rounded-2xl md:border md:border-ink-line md:shadow-card"
+        className="fixed inset-0 z-50 flex w-full flex-col bg-paper-card md:static md:z-auto md:w-[var(--preview-width)] md:min-w-[320px] md:max-w-[72%] md:shrink-0 md:rounded-2xl md:border md:border-ink-line md:shadow-card"
       >
         <header className="flex shrink-0 items-start gap-3 border-b border-ink-line px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -283,7 +285,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
               </p>
               <a
                 href={fileUrl}
-                className="rounded-lg border border-ink-line bg-white px-3 py-2 text-xs font-medium text-accent transition hover:border-accent"
+                className="rounded-lg border border-ink-line bg-paper-card px-3 py-2 text-xs font-medium text-accent transition hover:border-accent"
               >
                 下载原文件
               </a>

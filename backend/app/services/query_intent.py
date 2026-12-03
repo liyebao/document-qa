@@ -198,6 +198,17 @@ def alignment_hint(question: str) -> str:
     )
 
 
+_SUMMARY_PATTERN = re.compile(
+    r"核心结论|主要结论|结论是什么|总结|概括|主旨|核心观点|主要观点|要点|"
+    r"讲了什么|讲什么|内容是什么|整体讲|全文讲|核心内容"
+)
+
+
+def is_summary_question(question: str) -> bool:
+    """总结/结论类问题：需要先给结论，而不是按文件逐段复述。"""
+    return bool(_SUMMARY_PATTERN.search(normalize_text(question)))
+
+
 def is_topic_probe(question: str) -> bool:
     """短主题词问题：没有编号、没有数量，只给了一个题目。
 

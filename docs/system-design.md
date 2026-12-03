@@ -353,13 +353,6 @@ erDiagram
 
 ## 12. 参考材料及适用边界
 
-本设计参考用户提供的四篇文章：
-
-1.《RAG 准确率从 32% 干到 89%：重写切片、混合检索与 Rerank 的全流程》：用于参考解析诊断、结构化切片、混合召回、RRF、精排和建立评测集的做法。
-2.《【RAG 面试系列】工程落地》：用于参考数据层、索引层、检索层、生成层和评测运维层的划分，以及权限前置过滤、增量更新和链路记录等工程关注点。
-3.《【AI Agent】搭建「高级版」RAG 知识库》：用于参考标题级切片、元数据过滤、查询改写、混合检索、RRF、候选重排、来源溯源与检索命中评测。
-4.《【AI Agent】搭建「生产版」RAG 知识库》：用于参考同会话问题改写、相关性和充分性检查、重复/版本处理、引用校验及数据权限硬过滤。
-
 模型密钥管理参考 [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) 与 [OWASP Cryptographic Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html)；本项目按个人规模采用后端加密存储，不引入企业密钥管理平台。
 
 文章中的准确率、延迟、成本和具体模型表现均为文章所述案例或建议，不能直接外推到本项目。本文将其转化为待验证的设计选择；项目最终结论以本人的资料集、问题集、运行环境和实际评测为准。

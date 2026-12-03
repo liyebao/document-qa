@@ -1,3 +1,5 @@
+"""全局搜索接口：会话标题与文件名。"""
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

@@ -1,8 +1,11 @@
+/** 单元测试：对话页与检索信息面板。 */
+
 import { act } from "react";
 import { Simulate } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/client";
 import type { ConversationDetail, Message, MessageExchange } from "../api/types";
 import { clearAllAnswers, getAnswer } from "../app/chatStreams";
 import { notifyConversationRenamed } from "../app/recent";
@@ -14,7 +17,19 @@ const api = vi.hoisted(() => ({
   sendMessageStream: vi.fn(),
 }));
 
-vi.mock("../api/client", () => ({ errorMessage: (error: unknown) => String(error) }));
+vi.mock("../api/client", () => {
+  class ApiError extends Error {
+    readonly status: number;
+    readonly code: string;
+
+    constructor(status: number, code: string, message: string) {
+      super(message);
+      this.status = status;
+      this.code = code;
+    }
+  }
+  return { ApiError, errorMessage: (error: unknown) => String(error) };
+});
 vi.mock("../api/conversations", () => ({
   getConversation: (id: string) => api.getConversation(id),
   sendMessageStream: (...args: unknown[]) => api.sendMessageStream(...args),
@@ -70,6 +85,7 @@ function Harness() {
   return (
     <Routes>
       <Route path="/conversations/:conversationId" element={<ConversationPage />} />
+      <Route path="/" element={<p>知识库首页</p>} />
     </Routes>
   );
 }
@@ -256,5 +272,17 @@ describe("ConversationPage background answers", () => {
     });
     expect(textarea.style.height).toBe("200px");
     expect(textarea.style.overflowY).toBe("auto");
+  });
+
+  it("会话已不存在时自动回到首页，而不是停在报错页", async () => {
+    api.getConversation.mockRejectedValue(
+      new ApiError(404, "NOT_FOUND", "会话不存在"),
+    );
+    renderPage();
+    await settle();
+    await settle();
+
+    expect(container.textContent).toContain("知识库首页");
+    expect(container.textContent).not.toContain("会话不存在");
   });
 });

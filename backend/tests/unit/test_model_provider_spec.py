@@ -1,3 +1,5 @@
+"""单元测试：服务商规格与模型白名单。"""
+
 import pytest
 
 from app.core.errors import AppError

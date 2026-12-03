@@ -1,3 +1,5 @@
+"""寒暄识别：直接作答，跳过检索。"""
+
 import re
 
 from app.models.message import MESSAGE_ROLE_USER, Message

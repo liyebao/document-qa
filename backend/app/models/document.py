@@ -1,3 +1,5 @@
+"""document 表：文件元信息、状态、版本与软删除。"""
+
 import uuid
 from datetime import datetime
 
@@ -47,6 +49,18 @@ class Document(Base):
     checksum: Mapped[str] = mapped_column(String(64), index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(32), default=DOCUMENT_STATUS_PROCESSING)
+    # 入库进度：只用于 processing 状态的界面反馈，ready 固定 100。
+    progress: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
+    progress_stage: Mapped[str | None] = mapped_column(String(32))
+    # 重建索引时按文件独立记录进度；未参与重建时为空。
+    reindex_status: Mapped[str | None] = mapped_column(String(16))
+    reindex_progress: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
+    reindex_progress_stage: Mapped[str | None] = mapped_column(String(32))
+    reindex_error: Mapped[str | None] = mapped_column(Text)
     failure_reason: Mapped[str | None] = mapped_column(Text)
     storage_path: Mapped[str] = mapped_column(String(512))
     source_type: Mapped[str] = mapped_column(

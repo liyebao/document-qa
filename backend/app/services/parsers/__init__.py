@@ -1,3 +1,5 @@
+"""文件解析注册表：扩展名到解析函数。"""
+
 from collections.abc import Callable
 from pathlib import Path
 

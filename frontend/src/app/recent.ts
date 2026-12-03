@@ -1,3 +1,5 @@
+/** 最近会话的排序、分组与变更通知。 */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listCollections } from "../api/collections";
 import { errorMessage } from "../api/client";

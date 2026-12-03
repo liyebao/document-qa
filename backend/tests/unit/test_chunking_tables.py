@@ -1,3 +1,5 @@
+"""单元测试：表格切片与表头重复。"""
+
 from app.services.chunking import chunk_blocks
 from app.services.parsers.base import TextBlock
 from app.services.parsers.tables import blocks_from_rows

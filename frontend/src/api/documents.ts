@@ -1,5 +1,7 @@
+/** 文件接口封装：上传、替换、预览与删除。 */
+
 import { API_BASE, request } from "./client";
-import type { DocumentItem } from "./types";
+import type { DocumentItem, DocumentPreviewResult } from "./types";
 
 export function documentFileUrl(documentId: string, page?: number | null): string {
   const url = `${API_BASE}/documents/${documentId}/file`;
@@ -13,6 +15,11 @@ export function documentRenderUrl(documentId: string): string {
 
 export function listDocuments(collectionId: string): Promise<DocumentItem[]> {
   return request<DocumentItem[]>(`/collections/${collectionId}/documents`);
+}
+
+/** 按 ordinal 返回已入库的切片，最多 400 段，供切片浏览抽屉使用。 */
+export function getDocumentPreview(documentId: string): Promise<DocumentPreviewResult> {
+  return request<DocumentPreviewResult>(`/documents/${documentId}/preview`);
 }
 
 export function uploadDocument(collectionId: string, file: File): Promise<DocumentItem> {

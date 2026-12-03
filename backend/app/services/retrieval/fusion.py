@@ -1,3 +1,5 @@
+"""RRF 融合多路检索结果。"""
+
 import uuid
 
 

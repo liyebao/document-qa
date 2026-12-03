@@ -1,3 +1,5 @@
+"""单元测试：标题层级折叠规则。"""
+
 from app.services.parsers.headings import (
     collapse_repeated_text,
     heading_for,

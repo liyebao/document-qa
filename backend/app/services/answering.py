@@ -1,3 +1,5 @@
+"""问答主流程：查询规划、检索、生成与流式输出。"""
+
 import logging
 import time
 import uuid
@@ -97,7 +99,9 @@ SYSTEM_PROMPT = """你是个人知识库问答助手。你只能依据用户提�
 26. 依据包含表格时，优先用 Markdown 表格保持原有列对应关系，并在表头写清单位；不要只摘录一行来代替对整张表的回答。问某公司、某展位或某类别时，先筛选对应记录，再列全该范围内的行。
 27. 需要合计、总数、平均、最低、最高或分组统计时，先写明统计范围与口径，再给出结果和必要的计算过程；只能统计本轮资料中实际出现的记录，不得把检索片段数当成记录数。多行数据求和要逐项相加，平均值要同时说明总数与除数；缺失值不得当作 0。
 28. 金额、人数、比例、日期等数值必须沿用原文单位，需要换算时写明换算关系；原文是区间就保留区间，不得擅自改成单点值。
-29. 信息不足或指代不明时，先说明当前资料能确认什么、不能确认什么，再提出一个具体的补充线索问题（如完整名称、相关文件、事件或时间）；不要笼统建议联网，也不要让澄清问题替代已经能够回答的部分。"""
+29. 信息不足或指代不明时，先说明当前资料能确认什么、不能确认什么，再提出一个具体的补充线索问题（如完整名称、相关文件、事件或时间）；不要笼统建议联网，也不要让澄清问题替代已经能够回答的部分。
+30. 总结/结论类问题（核心结论、主旨、讲了什么）结论先行：先用 1–2 句给出结论，再列 2–4 条支撑要点；不要按文件、章节逐段复述，也不要把每段细节都抄一遍。
+31. 资料分属多份文件且确实没有统一结论时，第一句直接说「没有单一结论：资料分属多份主题不同的文件」，随后每份文件只用一句话说明它讲什么（最多四条）；不要强行归纳共同点，也不要罗列细节。"""
 
 INSUFFICIENT_TEXT = (
     "当前资料无法确认。未检索到能够回答该问题的原文。"
@@ -457,7 +461,9 @@ def stream_answer(
                 agent, chat_config, question, history, queries
             )
             agent.search_planned_queries(queries, executed)
-            agent.select_evidence()
+            agent.select_evidence(
+                keep_if_rejected=query_intent.is_summary_question(question)
+            )
             _expand_evidence(agent, chat_config, question)
             if needs_full_document(question):
                 agent.expand_evidence_for_full_document()
@@ -466,6 +472,10 @@ def stream_answer(
                     document_ids=[agent.evidence[0].document.id]
                 )
             agent.fill_missing_references(question)
+            if query_intent.is_summary_question(question):
+                agent.ensure_document_coverage()
+            if not agent.evidence:
+                agent.ensure_evidence_fallback()
             coverage = agent.coverage(len(queries))
             retrieval_ms = (time.perf_counter() - start) * 1000
             display_trace = build_retrieval_trace(agent)
@@ -678,7 +688,9 @@ def answer_question(
             agent, chat_config, question, history, queries
         )
         agent.search_planned_queries(queries, executed)
-        agent.select_evidence()
+        agent.select_evidence(
+            keep_if_rejected=query_intent.is_summary_question(question)
+        )
         _expand_evidence(agent, chat_config, question)
         if needs_full_document(question):
             agent.expand_evidence_for_full_document()
@@ -687,6 +699,10 @@ def answer_question(
                 document_ids=[agent.evidence[0].document.id]
             )
         agent.fill_missing_references(question)
+        if query_intent.is_summary_question(question):
+            agent.ensure_document_coverage()
+        if not agent.evidence:
+            agent.ensure_evidence_fallback()
         coverage = agent.coverage(len(queries))
         retrieval_ms = (time.perf_counter() - start) * 1000
         display_trace = build_retrieval_trace(agent)

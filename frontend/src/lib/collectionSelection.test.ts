@@ -1,3 +1,5 @@
+/** 单元测试：资料集多选逻辑。 */
+
 import { describe, expect, it } from "vitest";
 import { selectionForVisible } from "./collectionSelection";
 

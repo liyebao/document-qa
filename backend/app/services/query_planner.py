@@ -1,3 +1,5 @@
+"""查询规划：拆分子问题、补全指代并生成检索词。"""
+
 import json
 import logging
 import re

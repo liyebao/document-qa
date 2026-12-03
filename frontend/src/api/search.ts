@@ -1,3 +1,5 @@
+/** 全局搜索接口。 */
+
 import { request } from "./client";
 
 export type SearchKind = "conversation" | "document" | "collection";

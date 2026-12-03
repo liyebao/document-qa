@@ -1,3 +1,5 @@
+/** 单元测试：引用链接与页码解析。 */
+
 import { describe, expect, it } from "vitest";
 import type { Citation } from "../api/types";
 import { citationFileUrl, citationPage } from "./citationLink";

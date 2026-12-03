@@ -1,3 +1,5 @@
+"""集成测试：删除、恢复与索引一致性的回归。"""
+
 import os
 import threading
 import uuid
@@ -111,7 +113,7 @@ def test_reindex_cannot_overlap_ingestion_embedding(
     release = threading.Event()
     errors: list[BaseException] = []
 
-    def blocked_embedding(_config, _texts):
+    def blocked_embedding(_config, _texts, **_kwargs):
         started.set()
         if not release.wait(10):
             raise RuntimeError("测试未在时限内释放入库任务")

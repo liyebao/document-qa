@@ -1,3 +1,5 @@
+"""conversation 表：会话标题、所属资料集与软删除时间。"""
+
 import uuid
 from datetime import datetime
 

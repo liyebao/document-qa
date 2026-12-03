@@ -1,3 +1,5 @@
+"""单元测试：上传校验与重复文件拒绝。"""
+
 import pytest
 
 from app.core.config import get_settings

@@ -1,3 +1,5 @@
+"""文件接口：上传、替换、重试、启停、预览、原文与删除。"""
+
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Response, UploadFile

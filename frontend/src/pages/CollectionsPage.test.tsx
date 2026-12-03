@@ -1,3 +1,5 @@
+/** 单元测试：资料库列表页。 */
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -25,6 +27,13 @@ function collection(id: string, name: string, count: number): CollectionSummary 
     embedding_model: null,
     embedding_dimension: null,
     index_version: 1,
+    reindex_status: "idle",
+    reindex_started_at: null,
+    reindex_finished_at: null,
+    reindex_error: null,
+    reindex_chunk_count: null,
+    reindex_progress: 0,
+    reindex_progress_stage: null,
     created_at: "2026-11-20T10:00:00Z",
   };
 }

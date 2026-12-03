@@ -1,3 +1,5 @@
+/** 资料库列表页：筛选、搜索、排序与卡片网格。 */
+
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { createCollection, deleteCollection, listCollections } from "../api/collections";
@@ -6,13 +8,14 @@ import type { CollectionSummary } from "../api/types";
 import { notifyConversationsChanged } from "../app/recent";
 import { useFocusTrap } from "../app/useFocusTrap";
 import { selectionForVisible } from "../lib/collectionSelection";
+import { Select } from "../components/Select";
 
 type TabKey = "all" | "filled" | "empty" | "recent";
 type SortKey = "recent" | "name" | "files";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "all", label: "全部" },
-  { key: "filled", label: "有文件" },
+  { key: "filled", label: "已上传文件" },
   { key: "empty", label: "空资料库" },
   { key: "recent", label: "最近创建" },
 ];
@@ -442,31 +445,19 @@ export function CollectionsPage() {
           </span>
         </h2>
         <div className="flex items-center gap-2">
-          <label className="relative">
-            <span className="sr-only">排序方式</span>
-            <select
+          <div className="w-32 sm:w-36">
+            <Select
               value={sort}
-              onChange={(event) => setSort(event.target.value as SortKey)}
-              className="h-9 cursor-pointer appearance-none rounded-lg border border-ink-line bg-paper-card pl-3 pr-8 text-xs text-ink-soft outline-none transition hover:border-accent/40 focus:border-accent"
-            >
-              {SORTS.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-mute"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </label>
+              onChange={(value) => setSort(value as SortKey)}
+              ariaLabel="排序方式"
+              compact
+              align="right"
+              options={SORTS.map((option) => ({
+                value: option.key,
+                label: option.label,
+              }))}
+            />
+          </div>
           {selectMode ? (
             <>
               <span className="text-sm tabular-nums text-ink-mute" aria-live="polite">
@@ -500,13 +491,15 @@ export function CollectionsPage() {
       </div>
 
       {selectMode && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-vermilion/20 bg-vermilion-wash px-4 py-2.5 text-sm leading-6 text-vermilion">
-          <span>删除资料集会一并把其中的文件与会话移到回收站，可在回收站恢复。</span>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-line bg-paper-sunken px-4 py-2.5 text-sm leading-6 text-ink-soft">
+          <span className="min-w-0 flex-1">
+            删除资料集会一并把其中的文件与会话移到回收站，可在回收站恢复。
+          </span>
           <button
             type="button"
             onClick={() => void handleBatchDelete()}
             disabled={visibleSelectedIds.length === 0 || deleting}
-            className="btn bg-vermilion text-paper hover:bg-vermilion-dark disabled:bg-paper-deep disabled:text-ink-mute"
+            className="btn-danger min-h-10 shrink-0 px-4 text-xs disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
           >
             {deleting ? "删除中…" : `删除选中（${visibleSelectedIds.length}）`}
           </button>
@@ -695,7 +688,7 @@ export function CollectionsPage() {
 
       {createOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-transparent px-4"
           onClick={() => setCreateOpen(false)}
         >
           <div

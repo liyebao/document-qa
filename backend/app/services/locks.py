@@ -1,3 +1,5 @@
+"""基于数据库的轻量互斥锁，避免并发摄取重复处理。"""
+
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager

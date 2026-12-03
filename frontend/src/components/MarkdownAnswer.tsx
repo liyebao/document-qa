@@ -1,3 +1,5 @@
+/** 回答 Markdown 渲染：引用链接、代码块与清洗。 */
+
 import { useMemo } from "react";
 import type { Element, ElementContent } from "hast";
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";

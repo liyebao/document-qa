@@ -1,3 +1,5 @@
+"""单元测试：批量向量化与维度校验。"""
+
 from app.core.secrets import encrypt_secret
 from app.models.model_provider_config import ModelProviderConfig
 from app.services import embeddings, model_provider

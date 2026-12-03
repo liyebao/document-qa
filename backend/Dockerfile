@@ -1,3 +1,4 @@
+# 后端镜像：Python 3.12 + 项目依赖，负责 uvicorn 与迁移。
 # 国内网络无法直连 Docker Hub 时使用镜像代理；可直连时改回 python:3.12-slim。
 FROM docker.m.daocloud.io/library/python:3.12-slim
 

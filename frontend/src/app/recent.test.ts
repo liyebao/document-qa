@@ -1,3 +1,5 @@
+/** 单元测试：最近会话的分组与折叠。 */
+
 import { describe, expect, it } from "vitest";
 import {
   RECENT_GROUP_LIMIT,

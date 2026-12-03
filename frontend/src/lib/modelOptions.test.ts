@@ -1,3 +1,5 @@
+/** 单元测试：模型选项合并。 */
+
 import { describe, expect, it } from "vitest";
 import {
   buildModelOptions,

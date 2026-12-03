@@ -1,3 +1,5 @@
+/** 设置与服务商配置接口。 */
+
 import { request } from "./client";
 import type {
   ConnectionTestResult,

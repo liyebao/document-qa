@@ -1,3 +1,5 @@
+"""服务商配置、模型角色与用户偏好的结构。"""
+
 import uuid
 from datetime import datetime
 from typing import Literal

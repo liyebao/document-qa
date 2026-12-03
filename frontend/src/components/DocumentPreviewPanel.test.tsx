@@ -1,3 +1,5 @@
+/** 单元测试：文档预览面板的分支渲染。 */
+
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

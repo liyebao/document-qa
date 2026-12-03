@@ -1,3 +1,5 @@
+/** 粘贴文本与导入链接的入库入口。 */
+
 import { FormEvent, useState } from "react";
 
 interface Props {

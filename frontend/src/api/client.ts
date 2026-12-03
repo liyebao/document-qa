@@ -1,3 +1,5 @@
+/** HTTP 客户端：请求封装、错误类型与接口前缀。 */
+
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
 
 export class ApiError extends Error {

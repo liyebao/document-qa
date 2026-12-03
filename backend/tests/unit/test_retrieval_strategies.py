@@ -1,3 +1,5 @@
+"""单元测试：混合检索、阈值与候选策略。"""
+
 import uuid
 from types import SimpleNamespace
 
@@ -313,3 +315,30 @@ def test_mmr_handles_empty_and_zero_limit() -> None:
     assert (
         mmr_select([(uuid.uuid4(), 1.0)], vectors={}, document_ids={}, limit=0) == []
     )
+
+
+def test_summary_question_keeps_candidates_when_judge_rejects_all(monkeypatch) -> None:
+    """总结类问题被判证全否时保留 RRF 候选，避免直接回「资料里没有」。"""
+    collection = Collection(id=uuid.uuid4(), user_id=uuid.uuid4(), name="资料集")
+    document = _document(collection.id, "note.md")
+    chunk = _chunk(document, 0)
+    monkeypatch.setattr(
+        "app.services.agent.get_settings", lambda: _settings(rerank_strategy="llm")
+    )
+    monkeypatch.setattr(
+        DocumentQAAgent, "_apply_rerank", lambda self, candidates: []
+    )
+
+    agent = DocumentQAAgent(
+        db=None,
+        collection=collection,
+        embedding_config=None,
+        document_ids=None,
+    )
+    agent._chunks[chunk.id] = (chunk, document)
+    agent._ranked_lists.append([chunk.id])
+
+    assert agent.select_evidence() == []
+    assert [
+        item.chunk.id for item in agent.select_evidence(keep_if_rejected=True)
+    ] == [chunk.id]

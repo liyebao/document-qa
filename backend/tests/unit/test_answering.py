@@ -1,3 +1,5 @@
+"""单元测试：回答流程编排与流式事件。"""
+
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -139,7 +141,9 @@ def test_non_streaming_answer_prompt_uses_long_term_display_name(monkeypatch) ->
         evidence=[SimpleNamespace(chunk=chunk, document=document)],
         build_context=lambda: "原文",
         search_planned_queries=lambda *_args: None,
-        select_evidence=lambda: None,
+        select_evidence=lambda **_kwargs: None,
+            ensure_document_coverage=lambda **_kwargs: 0,
+            ensure_evidence_fallback=lambda **_kwargs: 0,
         fill_missing_references=lambda *_args: None,
         coverage=lambda _count: [True],
         cited_chunk_ids=lambda _used: [chunk.id],

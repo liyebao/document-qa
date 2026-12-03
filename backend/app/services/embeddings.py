@@ -1,10 +1,18 @@
+"""批量向量化与维度校验。"""
+
+from collections.abc import Callable
+
 from app.core.config import get_settings
 from app.core.secrets import read_secret
 from app.models.model_provider_config import ModelProviderConfig
 from app.services import model_provider
 
 
-def embed_texts(config: ModelProviderConfig, texts: list[str]) -> list[list[float]]:
+def embed_texts(
+    config: ModelProviderConfig,
+    texts: list[str],
+    on_progress: Callable[[int, int], None] | None = None,
+) -> list[list[float]]:
     """按批调用 Embedding 服务；密钥只在后端解密使用。"""
     if not texts:
         return []
@@ -16,5 +24,11 @@ def embed_texts(config: ModelProviderConfig, texts: list[str]) -> list[list[floa
     vectors: list[list[float]] = []
     for start in range(0, len(texts), batch_size):
         batch = texts[start : start + batch_size]
-        vectors.extend(model_provider.request_embeddings(spec, api_key, config.embedding_model, batch))
+        vectors.extend(
+            model_provider.request_embeddings(
+                spec, api_key, config.embedding_model, batch
+            )
+        )
+        if on_progress is not None:
+            on_progress(len(vectors), len(texts))
     return vectors

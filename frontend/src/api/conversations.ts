@@ -1,3 +1,5 @@
+/** 会话详情、消息与流式回答接口。 */
+
 import { API_BASE, ApiError, request } from "./client";
 import type {
   ConversationDetail,

@@ -1,3 +1,5 @@
+/** 单元测试：回收站页面。 */
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";

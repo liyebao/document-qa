@@ -1,3 +1,5 @@
+"""单元测试：解析器的边界与异常输入。"""
+
 import io
 import zipfile
 

@@ -130,6 +130,20 @@ def _read_limited(response: httpx.Response) -> bytes:
     return b"".join(chunks)
 
 
+# 正文过短或几乎全是导航时，说明抽取失败；宁可报错，也不要存一份「只有页眉」的资料。
+MIN_ARTICLE_CHARS = 200
+_NAV_WORDS = ("首页", "登录", "注册", "个人中心", "无障碍", "退出", "简", "繁")
+
+
+def _looks_like_navigation(text: str) -> bool:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return True
+    short_lines = sum(1 for line in lines if len(line) <= 12)
+    nav_hits = sum(text.count(word) for word in _NAV_WORDS)
+    return len(text) < 600 and (short_lines / len(lines) > 0.6 or nav_hits >= 3)
+
+
 def fetch_page(url: str) -> FetchedPage:
     """抓取网页并提取正文；每次重定向都重新做地址校验。"""
     current = url.strip()
@@ -214,9 +228,16 @@ def fetch_page(url: str) -> FetchedPage:
                 "未能从该网页提取正文，可能需要登录或是脚本渲染页面",
                 422,
             )
+        body = content.strip()
+        if len(body) < MIN_ARTICLE_CHARS or _looks_like_navigation(body):
+            raise AppError(
+                "URL_NO_CONTENT",
+                "只抓到了网页导航或页眉，没有取得正文；这类页面通常由脚本渲染或需要登录，请换一个可直接阅读的链接",
+                422,
+            )
         return FetchedPage(
             title=title or urlparse(target).hostname or "网页",
-            content=content.strip(),
+            content=body,
             final_url=target,
         )
 

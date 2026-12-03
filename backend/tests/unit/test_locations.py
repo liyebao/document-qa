@@ -1,3 +1,5 @@
+"""单元测试：来源位置（页码/章节/表格）格式化。"""
+
 from types import SimpleNamespace
 
 from app.services.locations import source_location

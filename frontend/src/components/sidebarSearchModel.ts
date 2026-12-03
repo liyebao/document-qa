@@ -1,3 +1,5 @@
+/** 侧边栏搜索的数据整理与排序。 */
+
 import type { SearchItem, SearchKind } from "../api/search";
 
 /**

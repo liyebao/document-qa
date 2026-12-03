@@ -1,3 +1,5 @@
+"""检索子模块。"""
+
 from app.services.retrieval.bm25 import bm25_search
 from app.services.retrieval.fusion import rrf_fuse
 from app.services.retrieval.keyword import extract_terms, keyword_search

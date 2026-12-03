@@ -1,3 +1,5 @@
+"""单元测试：查询规划与子问题拆分。"""
+
 from types import SimpleNamespace
 from uuid import UUID
 

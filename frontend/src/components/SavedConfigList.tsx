@@ -1,3 +1,5 @@
+/** 已保存的服务商配置列表。 */
+
 import type { ModelProviderSettings } from "../api/types";
 
 const STATUS_META: Record<string, { label: string; dot: string; text: string }> = {

@@ -1,3 +1,5 @@
+"""关键词召回（基于 chunk_term 的 SQL 匹配）。"""
+
 import re
 import uuid
 

@@ -1,3 +1,5 @@
+/** Markdown 代码块渲染与复制。 */
+
 import type { ReactNode } from "react";
 import { useCopyState } from "../lib/clipboard";
 

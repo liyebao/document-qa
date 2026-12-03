@@ -1,3 +1,5 @@
+"""把页码/章节/表格坐标转成可读的来源位置。"""
+
 from app.models.chunk import Chunk
 
 

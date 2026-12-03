@@ -1,3 +1,5 @@
+"""单元测试：搜索接口的返回契约。"""
+
 import pytest
 from pydantic import ValidationError
 

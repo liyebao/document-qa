@@ -1,3 +1,5 @@
+"""单元测试：片段预览拼装与高亮范围。"""
+
 import uuid
 from types import SimpleNamespace
 

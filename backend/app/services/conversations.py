@@ -1,3 +1,5 @@
+"""会话读取、最近会话与删除。"""
+
 import uuid
 from datetime import UTC, datetime
 

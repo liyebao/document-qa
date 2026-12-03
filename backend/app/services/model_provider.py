@@ -1,3 +1,5 @@
+"""模型服务商适配：OpenAI 兼容协议、密钥与错误映射。"""
+
 import json
 import logging
 import random

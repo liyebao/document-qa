@@ -1,3 +1,5 @@
+/** 单元测试：会话接口的流式事件解析。 */
+
 import { describe, expect, it, vi } from "vitest";
 import type { MessageExchange } from "./types";
 import { sendMessageStream } from "./conversations";

@@ -1,3 +1,5 @@
+"""单元测试：PDF 表格识别与还原。"""
+
 from app.services.parsers.pdf import _blocks_from_page
 
 _TABLE_PAGE_1 = """第五章　参会企业

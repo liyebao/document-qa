@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+/** 应用外壳：侧边栏、移动端抽屉与主区域。 */
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AnswerToast } from "../components/AnswerToast";
 import { PreviewProvider } from "../components/PreviewProvider";
+import { ReindexToast } from "../components/ReindexToast";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { useRecentConversations } from "./recent";
 import { BrandMark, Sidebar } from "./Sidebar";
 import { useFocusTrap } from "./useFocusTrap";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  getSidebarMaxWidth,
+  readSidebarWidth,
+  saveSidebarWidth,
+} from "./sidebarWidth";
 
 const SIDEBAR_COLLAPSED_KEY = "kb:sidebar-collapsed";
-const SIDEBAR_WIDTH_EXPANDED = 272;
 const SIDEBAR_WIDTH_COLLAPSED = 72;
 
 /** 桌面侧边栏折叠偏好：读不到就当展开（首次访问的默认形态）。 */
@@ -30,17 +47,22 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
+  const [sidebarMaxWidth, setSidebarMaxWidth] = useState(() =>
+    getSidebarMaxWidth(window.innerWidth),
+  );
+  const [resizing, setResizing] = useState(false);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
   const recent = useRecentConversations(pathname);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
 
   const isConversation = /^\/conversations\/[^/]+/.test(pathname);
-  const sidebarWidth = sidebarCollapsed
-    ? SIDEBAR_WIDTH_COLLAPSED
-    : SIDEBAR_WIDTH_EXPANDED;
-  // 侧边栏宽度跟着「设置 - 字号」一起缩放，字号调大后标题不会被过度截断。
+  const activeSidebarWidth = sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : sidebarWidth;
+  // 宽度按真实像素控制，拖拽上限才能稳定地为右侧主内容保留空间。
   const sidebarStyle = {
-    width: `calc(${sidebarWidth}px * var(--ui-font-scale, 1))`,
+    width: `${activeSidebarWidth}px`,
   };
 
   useFocusTrap(drawerPanelRef, drawerOpen, hamburgerRef);
@@ -63,6 +85,70 @@ export function AppLayout() {
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    const handleViewportResize = () => {
+      const viewportWidth = window.innerWidth;
+      setSidebarMaxWidth(getSidebarMaxWidth(viewportWidth));
+      setSidebarWidth((current) => clampSidebarWidth(current, viewportWidth));
+    };
+    window.addEventListener("resize", handleViewportResize);
+    return () => window.removeEventListener("resize", handleViewportResize);
+  }, []);
+
+  const updateSidebarWidth = useCallback((nextWidth: number) => {
+    setSidebarWidth(clampSidebarWidth(nextWidth, window.innerWidth));
+  }, []);
+
+  const finishResizing = useCallback(() => {
+    setResizing(false);
+    saveSidebarWidth(sidebarWidthRef.current);
+  }, []);
+
+  const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing(true);
+  };
+
+  const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizing) {
+      return;
+    }
+    updateSidebarWidth(event.clientX);
+  };
+
+  const handleResizePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    finishResizing();
+  };
+
+  const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 16;
+    let nextWidth: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        nextWidth = sidebarWidth - step;
+        break;
+      case "ArrowRight":
+        nextWidth = sidebarWidth + step;
+        break;
+      case "Home":
+        nextWidth = MIN_SIDEBAR_WIDTH;
+        break;
+      case "End":
+        nextWidth = sidebarMaxWidth;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const clamped = clampSidebarWidth(nextWidth, window.innerWidth);
+    updateSidebarWidth(clamped);
+    saveSidebarWidth(clamped);
+  };
 
   // 路由变化后自动收起移动端抽屉。
   useEffect(() => {
@@ -96,14 +182,21 @@ export function AppLayout() {
   }, [drawerOpen]);
 
   return (
-    <div className="app-shell flex h-dvh overflow-hidden">
+    <div
+      className={`app-shell flex h-dvh overflow-hidden ${
+        resizing ? "cursor-col-resize select-none" : ""
+      }`}
+    >
       {/* 跳过导航：键盘/读屏用户可以一步越过整条侧边栏直达主内容。 */}
       <a href="#main-content" className="skip-link">
         跳到主要内容
       </a>
 
       <div
-        className="hidden shrink-0 transition-[width] duration-200 ease-out md:block"
+        id="app-sidebar-desktop"
+        className={`group/sidebar relative hidden shrink-0 md:block ${
+          resizing ? "" : "transition-[width] duration-200 ease-out"
+        }`}
         style={sidebarStyle}
       >
         <Sidebar
@@ -113,6 +206,54 @@ export function AppLayout() {
           onToggleCollapsed={toggleSidebar}
           onNewConversation={openNewConversation}
         />
+        {!sidebarCollapsed ? (
+          <div
+            role="separator"
+            aria-label="调整侧边栏宽度"
+            aria-orientation="vertical"
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={sidebarMaxWidth}
+            aria-valuenow={sidebarWidth}
+            aria-valuetext={`${sidebarWidth} 像素`}
+            tabIndex={0}
+            title="拖动调整侧边栏宽度，双击恢复默认"
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerUp}
+            onKeyDown={handleResizeKeyDown}
+            onDoubleClick={() => {
+              const resetWidth = clampSidebarWidth(
+                DEFAULT_SIDEBAR_WIDTH,
+                window.innerWidth,
+              );
+              updateSidebarWidth(resetWidth);
+              saveSidebarWidth(resetWidth);
+            }}
+            className="group/resizer absolute -right-1 top-0 z-40 h-full w-2 cursor-col-resize touch-none outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute left-1/2 top-0 h-full w-px -translate-x-1/2 transition-colors duration-150 ${
+                resizing
+                  ? "bg-accent/50"
+                  : "bg-transparent group-hover/resizer:bg-accent/30 group-focus-visible/resizer:bg-accent/30"
+              }`}
+            />
+            <span
+              aria-hidden="true"
+              className={`absolute left-1/2 top-1/2 flex h-10 w-3 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-full border border-ink-line bg-paper-card shadow-sm transition-opacity duration-150 ${
+                resizing
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/resizer:opacity-100 group-focus-visible/resizer:opacity-100"
+              }`}
+            >
+              <span className="h-1 w-1 rounded-full bg-ink-mute" />
+              <span className="h-1 w-1 rounded-full bg-ink-mute" />
+              <span className="h-1 w-1 rounded-full bg-ink-mute" />
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {drawerOpen && (
@@ -211,7 +352,7 @@ export function AppLayout() {
               </div>
             ) : (
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-7 md:px-10 md:py-9">
+                <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 py-6 sm:px-7 md:px-10 md:py-9">
                   <Outlet />
                 </div>
               </div>
@@ -228,8 +369,9 @@ export function AppLayout() {
         onClose={closeNewConversation}
       />
 
-      {/* 后台回答结束的提醒：不管当前停在哪个页面都能收到。 */}
+      {/* 后台任务提醒：回答结束与索引重建完成都不受当前页面影响。 */}
       <AnswerToast />
+      <ReindexToast />
     </div>
   );
 }

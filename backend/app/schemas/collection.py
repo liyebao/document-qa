@@ -1,3 +1,5 @@
+"""资料集的请求/响应结构。"""
+
 import uuid
 from datetime import datetime
 
@@ -33,6 +35,13 @@ class CollectionOut(BaseModel):
     embedding_model: str | None
     embedding_dimension: int | None
     index_version: int
+    reindex_status: str = "idle"
+    reindex_started_at: datetime | None = None
+    reindex_finished_at: datetime | None = None
+    reindex_error: str | None = None
+    reindex_chunk_count: int | None = None
+    reindex_progress: int = 0
+    reindex_progress_stage: str | None = None
     created_at: datetime
 
 
@@ -44,7 +53,5 @@ class CollectionReindexRequest(BaseModel):
     """可选指定服务商；不填时使用用户最近保存的 Embedding 配置。"""
 
     provider_key: str | None = Field(default=None, max_length=50)
-
-
-class CollectionReindexOut(CollectionOut):
-    chunk_count: int
+    # 为空表示全量重建；有值时只重建这些文件（不能更换 Embedding 模型）。
+    document_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)

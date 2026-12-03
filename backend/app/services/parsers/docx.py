@@ -1,3 +1,5 @@
+"""Word（DOCX）解析：段落、表格与标题样式。"""
+
 import re
 from io import BytesIO
 from pathlib import Path

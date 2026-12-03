@@ -1,17 +1,29 @@
+"""资料集读写、索引重建与软删除。"""
+
+import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, bindparam, func, select
+from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.db.session import SessionLocal
 from app.models.chunk import Chunk
-from app.models.collection import Collection
+from app.models.collection import (
+    REINDEX_STATUS_FAILED,
+    REINDEX_STATUS_RUNNING,
+    REINDEX_STATUS_SUCCEEDED,
+    Collection,
+)
 from app.models.document import DOCUMENT_STATUS_READY, Document
 from app.models.user import User
 from app.schemas.collection import CollectionSummary
 from app.services import embeddings, locks, model_provider
 from app.services.parsers.base import normalize_text
+
+logger = logging.getLogger(__name__)
 
 
 def list_collections(db: Session, user: User) -> list[CollectionSummary]:
@@ -38,6 +50,13 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
             embedding_model=collection.embedding_model,
             embedding_dimension=collection.embedding_dimension,
             index_version=collection.index_version,
+            reindex_status=collection.reindex_status,
+            reindex_started_at=collection.reindex_started_at,
+            reindex_finished_at=collection.reindex_finished_at,
+            reindex_error=collection.reindex_error,
+            reindex_chunk_count=collection.reindex_chunk_count,
+            reindex_progress=collection.reindex_progress,
+            reindex_progress_stage=collection.reindex_progress_stage,
             created_at=collection.created_at,
             document_count=count,
         )
@@ -66,17 +85,9 @@ def delete_collection(db: Session, collection: Collection) -> None:
     db.commit()
 
 
-def reindex_collection(
+def _resolve_reindex_config(
     db: Session, collection: Collection, provider_key: str | None
-) -> tuple[Collection, int]:
-    """用当前 Embedding 配置重算资料集全部片段向量。
-
-    先完成全部向量请求再写库，失败时旧索引保持不变；成功后递增
-    index_version，使新旧向量空间不会混用。
-    """
-    if not locks.try_collection_index_lock(db, collection.id):
-        raise AppError("REINDEX_IN_PROGRESS", "该资料集正在重建索引，请稍后再试", 409)
-
+):
     if provider_key:
         config = model_provider.get_user_config(db, collection.user_id, provider_key)
         if config is None:
@@ -91,37 +102,207 @@ def reindex_collection(
             "请先在模型设置中配置支持 Embedding 的服务商（如 OpenAI、百炼或硅基流动）",
             422,
         )
+    return config
 
-    chunks = list(
-        db.scalars(
-            select(Chunk)
-            .join(Document, Chunk.document_id == Document.id)
-            .where(
-                Document.collection_id == collection.id,
-                Document.status == DOCUMENT_STATUS_READY,
-                Document.deleted_at.is_(None),
-                Document.is_current.is_(True),
-            )
-            .order_by(Chunk.document_id, Chunk.ordinal)
-        ).all()
+
+def _reindex_chunks(
+    db: Session,
+    collection_id: uuid.UUID,
+    document_ids: list[uuid.UUID] | None = None,
+) -> list[Chunk]:
+    statement = (
+        select(Chunk)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(
+            Document.collection_id == collection_id,
+            Document.status == DOCUMENT_STATUS_READY,
+            Document.deleted_at.is_(None),
+            Document.is_current.is_(True),
+        )
     )
-    if not chunks:
+    if document_ids:
+        statement = statement.where(Document.id.in_(document_ids))
+    return list(
+        db.scalars(statement.order_by(Chunk.document_id, Chunk.ordinal)).all()
+    )
+
+
+def _validate_reindex_targets(
+    db: Session, collection_id: uuid.UUID, document_ids: list[uuid.UUID]
+) -> None:
+    """选中的文件必须属于该资料集、当前版本且已处理完成。"""
+    rows = db.scalars(
+        select(Document.id).where(
+            Document.collection_id == collection_id,
+            Document.id.in_(document_ids),
+            Document.status == DOCUMENT_STATUS_READY,
+            Document.deleted_at.is_(None),
+            Document.is_current.is_(True),
+        )
+    ).all()
+    if len(set(rows)) != len(document_ids):
+        raise AppError(
+            "DOCUMENT_NOT_READY",
+            "选中的文件不存在、未处理完成或不属于该资料集",
+            409,
+        )
+
+
+def prepare_reindex(
+    db: Session,
+    collection: Collection,
+    provider_key: str | None,
+    document_ids: list[uuid.UUID] | None = None,
+) -> None:
+    """快速校验并把资料集原子标记为 running，实际向量计算交给后台任务。"""
+    if collection.reindex_status == REINDEX_STATUS_RUNNING:
+        raise AppError("REINDEX_IN_PROGRESS", "该资料集正在重建索引，请稍后再试", 409)
+
+    selected = list(dict.fromkeys(document_ids)) if document_ids else None
+    config = _resolve_reindex_config(db, collection, provider_key)
+    if selected:
+        _validate_reindex_targets(db, collection.id, selected)
+        # 只重算部分文件时必须沿用现有向量空间；换模型只能全量重建。
+        if (
+            not collection.embedding_model
+            or config.provider_key != collection.embedding_provider
+            or config.embedding_model != collection.embedding_model
+        ):
+            raise AppError(
+                "REINDEX_MODEL_CHANGE_REQUIRES_FULL",
+                "按文件重建不能更换 Embedding 模型，请改用全量重建",
+                422,
+            )
+    if not _reindex_chunks(db, collection.id, selected):
         raise AppError(
             "REINDEX_EMPTY", "当前资料集没有可重建索引的片段，请先上传并处理文件", 409
         )
 
+    claimed = db.execute(
+        update(Collection)
+        .where(
+            Collection.id == collection.id,
+            or_(
+                Collection.reindex_status.is_(None),
+                Collection.reindex_status != REINDEX_STATUS_RUNNING,
+            ),
+        )
+        .values(
+            reindex_status=REINDEX_STATUS_RUNNING,
+            reindex_started_at=datetime.now(UTC),
+            reindex_finished_at=None,
+            reindex_error=None,
+            reindex_chunk_count=None,
+            reindex_progress=0,
+            reindex_progress_stage="排队等待",
+        )
+    )
+    if (claimed.rowcount or 0) != 1:
+        db.rollback()
+        raise AppError("REINDEX_IN_PROGRESS", "该资料集正在重建索引，请稍后再试", 409)
+    # 与任务入队放在同一事务里：入队失败时 running 状态也会一起回滚。
+    db.flush()
+
+
+def _reindex_target_documents(
+    db: Session,
+    collection_id: uuid.UUID,
+    document_ids: list[uuid.UUID] | None = None,
+) -> list[Document]:
+    statement = select(Document).where(
+        Document.collection_id == collection_id,
+        Document.status == DOCUMENT_STATUS_READY,
+        Document.deleted_at.is_(None),
+        Document.is_current.is_(True),
+    )
+    if document_ids:
+        statement = statement.where(Document.id.in_(document_ids))
+    return list(
+        db.scalars(statement.order_by(Document.created_at, Document.id)).all()
+    )
+
+
+def _set_document_reindex(
+    db: Session,
+    document: Document,
+    value: int,
+    stage: str,
+    *,
+    status: str | None = None,
+    error: str | None = None,
+) -> None:
+    document.reindex_progress = max(0, min(100, value))
+    document.reindex_progress_stage = stage
+    if status is not None:
+        document.reindex_status = status
+    if error is not None:
+        document.reindex_error = error
+    db.commit()
+
+
+def _reindex_document(
+    db: Session,
+    collection: Collection,
+    document: Document,
+    config,
+    *,
+    allow_dimension_change: bool,
+) -> int:
+    """重算一份文件的片段；其他文件在队列中等待，保证同时只处理一个文件。"""
+    chunks = list(
+        db.scalars(
+            select(Chunk)
+            .where(Chunk.document_id == document.id)
+            .order_by(Chunk.ordinal)
+        ).all()
+    )
+    if not chunks:
+        _set_document_reindex(
+            db, document, 100, "无片段", status="succeeded"
+        )
+        return 0
+
+    _set_document_reindex(
+        db, document, 5, "向量化中", status="running"
+    )
+    last_embed_progress = 5
+
+    def embed_progress(done: int, total: int) -> None:
+        nonlocal last_embed_progress
+        if total <= 0:
+            return
+        percent = 5 + int(75 * done / total)
+        if done >= total or percent >= last_embed_progress + 5:
+            last_embed_progress = percent
+            _set_document_reindex(
+                db, document, percent, f"向量化 {done}/{total}"
+            )
+
     vectors = embeddings.embed_texts(
-        config, [chunk.search_text or chunk.text for chunk in chunks]
+        config,
+        [chunk.search_text or chunk.text for chunk in chunks],
+        on_progress=embed_progress,
     )
     if len(vectors) != len(chunks):
         raise AppError("MODEL_PROVIDER_ERROR", "Embedding 返回数量与片段数量不一致", 502)
     dimension = len(vectors[0]) if vectors else 0
     if dimension == 0 or any(len(vector) != dimension for vector in vectors):
         raise AppError("MODEL_PROVIDER_ERROR", "Embedding 返回的向量维度不一致", 502)
+    if (
+        collection.embedding_dimension is not None
+        and collection.embedding_dimension != dimension
+        and not allow_dimension_change
+    ):
+        raise AppError(
+            "MODEL_PROVIDER_ERROR",
+            "当前 Embedding 模型维度与资料集已建立的索引不一致，请全量重建",
+            422,
+        )
+    collection.embedding_dimension = dimension
+    _set_document_reindex(db, document, 85, "写入索引")
 
     # 用 Core UPDATE 写入新向量，避免 ORM 在刷新时比较不同维度的旧/新向量。
-    # 一次 executemany 提交全部行：逐条 execute 在 5000 片段时会产生 5000 次往返，
-    # 期间一直占着 advisory lock 和一个长事务。
+    # 按文件逐份 executemany 提交，单份文件内部仍是一次批量更新。
     # 必须对 __table__ 构造 UPDATE：传 ORM 实体时 Session.execute 会走
     # “按主键批量更新”分支，要求参数字典里带 id 字段，否则直接报错。
     chunk_table = Chunk.__table__
@@ -134,13 +315,194 @@ def reindex_collection(
             for chunk, vector in zip(chunks, vectors, strict=True)
         ],
     )
+    _set_document_reindex(db, document, 100, "重建完成", status="succeeded")
+    return len(chunks)
+
+
+def _reindex_locked(
+    db: Session,
+    collection: Collection,
+    provider_key: str | None,
+    on_progress: Callable[[int, str], None] | None = None,
+    document_ids: list[uuid.UUID] | None = None,
+) -> tuple[Collection, int]:
+    """持有资料集索引锁时逐个文件重算，其他文件排队等待。"""
+    config = _resolve_reindex_config(db, collection, provider_key)
+    documents = _reindex_target_documents(db, collection.id, document_ids)
+    if not documents:
+        raise AppError(
+            "REINDEX_EMPTY", "当前资料集没有可重建索引的片段，请先上传并处理文件", 409
+        )
+
+    for document in documents:
+        document.reindex_status = "queued"
+        document.reindex_progress = 0
+        document.reindex_progress_stage = "排队等待"
+        document.reindex_error = None
+    db.commit()
+    if on_progress is not None:
+        on_progress(5, f"排队 {len(documents)} 个文件")
+
+    total_chunks = 0
+    for index, document in enumerate(documents):
+        if on_progress is not None:
+            on_progress(
+                int(5 + 90 * index / len(documents)),
+                f"处理 {index + 1}/{len(documents)} 个文件",
+            )
+        try:
+            total_chunks += _reindex_document(
+                db,
+                collection,
+                document,
+                config,
+                allow_dimension_change=document_ids is None,
+            )
+        except Exception as error:
+            message = (
+                error.message
+                if isinstance(error, AppError)
+                else "重建索引失败，请稍后重试"
+            )
+            _set_document_reindex(
+                db,
+                document,
+                document.reindex_progress or 0,
+                "重建失败",
+                status="failed",
+                error=message,
+            )
+            raise
+        if on_progress is not None:
+            on_progress(
+                int(5 + 95 * (index + 1) / len(documents)),
+                f"已完成 {index + 1}/{len(documents)} 个文件",
+            )
+
     collection.embedding_provider = config.provider_key
     collection.embedding_model = config.embedding_model
-    collection.embedding_dimension = dimension
     collection.index_version = (collection.index_version or 0) + 1
     db.commit()
     db.refresh(collection)
-    return collection, len(chunks)
+    return collection, total_chunks
+
+
+def reindex_collection(
+    db: Session,
+    collection: Collection,
+    provider_key: str | None,
+    document_ids: list[uuid.UUID] | None = None,
+) -> tuple[Collection, int]:
+    """同步入口（测试与内部调用）：抢不到索引锁时立即失败。"""
+    if not locks.try_collection_index_lock(db, collection.id):
+        raise AppError("REINDEX_IN_PROGRESS", "该资料集正在重建索引，请稍后再试", 409)
+    return _reindex_locked(db, collection, provider_key, document_ids=document_ids)
+
+
+def _mark_reindex_failed(
+    db: Session, collection_id: uuid.UUID, error: Exception
+) -> None:
+    collection = db.get(Collection, collection_id)
+    if collection is None:
+        return
+    if isinstance(error, AppError):
+        message = error.message
+    else:
+        message = "重建索引失败，请稍后重试"
+    collection.reindex_status = REINDEX_STATUS_FAILED
+    collection.reindex_error = message
+    collection.reindex_progress_stage = "重建失败"
+    collection.reindex_finished_at = datetime.now(UTC)
+    db.execute(
+        update(Document)
+        .where(
+            Document.collection_id == collection_id,
+            Document.reindex_status.in_(("queued", "running")),
+        )
+        .values(
+            reindex_status="failed",
+            reindex_progress_stage="重建中断",
+            reindex_error=message,
+        )
+    )
+    db.commit()
+
+
+def run_reindex(
+    collection_id: uuid.UUID,
+    provider_key: str | None,
+    document_ids: list[uuid.UUID] | None = None,
+) -> None:
+    """后台任务：等待索引锁后重算向量，并把成功/失败状态写回资料集。"""
+    db = SessionLocal()
+    try:
+        collection = db.get(Collection, collection_id)
+        if collection is None:
+            return
+        with locks.collection_index_lock(db, collection_id):
+            try:
+                collection = db.get(Collection, collection_id)
+                if collection is None:
+                    return
+                # 可能是第一次执行，也可能是重启/失败后的队列重试：统一重置为 running。
+                collection.reindex_status = REINDEX_STATUS_RUNNING
+                collection.reindex_started_at = datetime.now(UTC)
+                collection.reindex_finished_at = None
+                collection.reindex_error = None
+                collection.reindex_chunk_count = None
+                collection.reindex_progress = 5
+                collection.reindex_progress_stage = "准备重建"
+                db.commit()
+
+                def on_progress(value: int, stage: str) -> None:
+                    collection.reindex_progress = max(0, min(100, value))
+                    collection.reindex_progress_stage = stage
+                    db.commit()
+
+                _, count = _reindex_locked(
+                    db,
+                    collection,
+                    provider_key,
+                    on_progress=on_progress,
+                    document_ids=document_ids,
+                )
+                collection.reindex_status = REINDEX_STATUS_SUCCEEDED
+                collection.reindex_finished_at = datetime.now(UTC)
+                collection.reindex_error = None
+                collection.reindex_chunk_count = count
+                collection.reindex_progress = 100
+                collection.reindex_progress_stage = "重建完成"
+                db.commit()
+            except Exception as error:
+                db.rollback()
+                logger.exception("重建索引失败 collection=%s", collection_id)
+                _mark_reindex_failed(db, collection_id, error)
+                raise
+    finally:
+        db.close()
+
+
+def mark_stale_reindexes_failed() -> int:
+    """启动时把上次进程中断遗留的 running 状态标记为失败，允许重新发起。"""
+    db = SessionLocal()
+    try:
+        result = db.execute(
+            update(Collection)
+            .where(Collection.reindex_status == REINDEX_STATUS_RUNNING)
+            .values(
+                reindex_status=REINDEX_STATUS_FAILED,
+                reindex_error="服务重启导致重建中断，请重新发起重建索引",
+                reindex_progress_stage="重建中断",
+                reindex_finished_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+        count = result.rowcount or 0
+        if count:
+            logger.info("已将 %s 个中断的索引重建任务标记为失败", count)
+        return count
+    finally:
+        db.close()
 
 
 def get_collection_or_error(

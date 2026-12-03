@@ -1,3 +1,5 @@
+"""单元测试：本地 Ollama 模型列表与选择。"""
+
 from types import SimpleNamespace
 
 import httpx

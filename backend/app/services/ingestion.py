@@ -1,3 +1,5 @@
+"""入库流水线：解析、切片、向量化、状态推进与替换/删除。"""
+
 import hashlib
 import logging
 import struct
@@ -71,6 +73,18 @@ def _heading_split_tokens(file_format: str) -> int | None:
     return None
 
 
+def _set_progress(
+    db: Session, document: Document, value: int, stage: str
+) -> None:
+    """写入阶段进度；只在值变化时提交，避免轮询看到跳变或产生空事务。"""
+    value = max(0, min(100, value))
+    if document.progress == value and document.progress_stage == stage:
+        return
+    document.progress = value
+    document.progress_stage = stage
+    db.commit()
+
+
 def ensure_upload_size(size: int | None) -> None:
     """在读取文件内容前先按声明大小拒绝超大上传。"""
     if size is None:
@@ -127,6 +141,8 @@ def _new_document(
         checksum=checksum,
         version=version,
         status=DOCUMENT_STATUS_PROCESSING,
+        progress=0,
+        progress_stage="等待处理",
         storage_path=storage.relative_storage_path(collection.id, document_id, file_format),
         source_type=source_type,
         source_url=source_url,
@@ -420,7 +436,12 @@ def retry_document(db: Session, document: Document) -> Document:
             Document.id == document.id,
             Document.status == DOCUMENT_STATUS_FAILED,
         )
-        .values(status=DOCUMENT_STATUS_PROCESSING, failure_reason=None)
+        .values(
+            status=DOCUMENT_STATUS_PROCESSING,
+            failure_reason=None,
+            progress=0,
+            progress_stage="等待处理",
+        )
     )
     db.commit()
     if not result.rowcount:
@@ -450,6 +471,7 @@ def mark_stale_documents_failed() -> int:
             .where(Document.status == DOCUMENT_STATUS_PROCESSING)
             .values(
                 status=DOCUMENT_STATUS_FAILED,
+                progress_stage="处理中断",
                 failure_reason="服务重启导致处理中断，请重新处理该文件",
             )
         )
@@ -520,6 +542,7 @@ def _mark_document_failed(
     if document is None:
         return
     document.status = DOCUMENT_STATUS_FAILED
+    document.progress_stage = "处理失败"
     document.failure_reason = _safe_failure(exc)
     try:
         db.commit()
@@ -575,12 +598,17 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
     document.status = DOCUMENT_STATUS_PROCESSING
     document.failure_reason = None
     db.commit()
+    _set_progress(db, document, 5, "准备处理")
 
     path = storage.stored_path(document.storage_path)
     if not path.exists():
         raise FileNotFoundError(document.storage_path)
 
+    _set_progress(db, document, 10, "解析中")
     blocks = parse_document(document.format, path)
+    _set_progress(db, document, 25, "解析完成")
+
+    _set_progress(db, document, 30, "切片中")
     chunks = chunk_blocks(
         blocks,
         target_tokens=settings.chunk_target_tokens,
@@ -594,6 +622,7 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
     )
     if not chunks:
         raise ParseError("未生成有效文本片段")
+    _set_progress(db, document, 40, "切片完成")
 
     # 入库自检：解析出标题却在切片后一个都不剩，检索就永远定位不到章节，
     # 而文档状态仍然是 ready——这种静默丢失必须在日志里留痕。
@@ -614,7 +643,23 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
         )
 
     config = _resolve_embedding_config(db, collection)
-    vectors = embeddings.embed_texts(config, [chunk.search_text for chunk in chunks])
+    _set_progress(db, document, 45, "向量化中")
+    last_embed_progress = 45
+
+    def on_embed_progress(done: int, total: int) -> None:
+        nonlocal last_embed_progress
+        if total <= 0:
+            return
+        percent = 45 + int(40 * done / total)
+        if done >= total or percent >= last_embed_progress + 5:
+            last_embed_progress = percent
+            _set_progress(db, document, percent, f"向量化 {done}/{total}")
+
+    vectors = embeddings.embed_texts(
+        config,
+        [chunk.search_text for chunk in chunks],
+        on_progress=on_embed_progress,
+    )
     if len(vectors) != len(chunks):
         raise AppError("MODEL_PROVIDER_ERROR", "Embedding 返回数量与片段数量不一致", 502)
 
@@ -634,6 +679,7 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
         )
     collection.embedding_provider = config.provider_key
     collection.embedding_model = config.embedding_model
+    _set_progress(db, document, 85, "写入索引")
 
     # 幂等：重试/并发重跑前先清掉该文档已有片段，避免叠加出重复索引。
     db.execute(delete(Chunk).where(Chunk.document_id == document.id))
@@ -673,9 +719,14 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
                 insert(ChunkTerm.__table__),
                 term_rows[term_start : term_start + _TERM_INSERT_BATCH],
             )
+        processed = min(start + len(chunk_batch), len(chunks))
+        document.progress = 85 + int(14 * processed / len(chunks))
+        document.progress_stage = f"写入索引 {processed}/{len(chunks)}"
         db.commit()
 
     document.status = DOCUMENT_STATUS_READY
+    document.progress = 100
+    document.progress_stage = "已完成"
     document.failure_reason = None
     if document.supersedes_id is not None:
         db.execute(

@@ -1,3 +1,5 @@
+/** 资料集下的会话列表。 */
+
 import { Link } from "react-router-dom";
 import type { ConversationSummary } from "../api/types";
 
@@ -9,8 +11,8 @@ interface Props {
 
 export function ConversationSection({ conversations, onCreate, onDelete }: Props) {
   return (
-    <section className="surface p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
+    <section className="surface flex max-h-[min(80dvh,52rem)] min-h-0 flex-col p-6 sm:p-7">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
         <div className="min-w-0">
           <p className="eyebrow">Conversations</p>
           <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
@@ -55,37 +57,43 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
           </p>
         </div>
       ) : (
-        <ul className="mt-3 space-y-2">
-          {conversations.map((conversation) => (
-            <li
-              key={conversation.id}
-              className="group flex items-center gap-4 rounded-lg border border-ink-line bg-paper/30 px-3.5 py-2.5 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
-            >
-              <Link to={`/conversations/${conversation.id}`} className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-ink transition group-hover:text-accent">
-                  {conversation.title}
-                </span>
-                <span className="mt-1 block text-xs text-ink-mute">
-                  {new Date(conversation.created_at).toLocaleString("zh-CN")}
-                </span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => onDelete(conversation)}
-                className="row-action shrink-0 whitespace-nowrap hover:text-vermilion"
+        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+          <ul className="space-y-2.5">
+            {conversations.map((conversation) => (
+              <li
+                key={conversation.id}
+                className="group flex items-center gap-4 rounded-lg border border-ink-line bg-paper/30 px-4 py-3.5 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
               >
-                删除
-              </button>
-              <Link
-                to={`/conversations/${conversation.id}`}
-                aria-label="打开会话"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
-              >
-                →
-              </Link>
-            </li>
-          ))}
-        </ul>
+                <Link
+                  to={`/conversations/${conversation.id}`}
+                  className="min-w-0 flex-1"
+                  title={conversation.title}
+                >
+                  <span className="block truncate text-sm font-medium text-ink transition group-hover:text-accent">
+                    {conversation.title}
+                  </span>
+                  <span className="mt-1 block text-xs text-ink-mute">
+                    {new Date(conversation.created_at).toLocaleString("zh-CN")}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => onDelete(conversation)}
+                  className="row-action shrink-0 whitespace-nowrap hover:text-vermilion"
+                >
+                  删除
+                </button>
+                <Link
+                  to={`/conversations/${conversation.id}`}
+                  aria-label="打开会话"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
+                >
+                  →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

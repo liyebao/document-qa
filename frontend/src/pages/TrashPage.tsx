@@ -1,3 +1,5 @@
+/** 回收站页面：恢复与彻底删除。 */
+
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { errorMessage } from "../api/client";
@@ -271,7 +273,7 @@ export function TrashPage() {
               type="button"
               onClick={() => void runBatch("purge", selected)}
               disabled={selected.length === 0 || batchBusy}
-              className="btn min-h-9 bg-vermilion px-3 text-xs text-paper hover:bg-vermilion-dark disabled:bg-paper-deep disabled:text-ink-mute"
+              className="btn-danger min-h-9 px-3 text-xs disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
             >
               {batchBusy ? "处理中…" : `彻底删除（${selected.length}）`}
             </button>
@@ -321,7 +323,7 @@ export function TrashPage() {
                           onChange={() => toggleSelected(item)}
                           onClick={(event) => event.stopPropagation()}
                           aria-label={`选择 ${item.name}`}
-                          className="h-4 w-4 shrink-0 accent-accent"
+                          className="checkbox h-4 w-4 shrink-0"
                         />
                       ) : null}
                       <div className="min-w-0 flex-1">

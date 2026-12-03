@@ -1,3 +1,5 @@
+"""message 表：消息正文、状态与检索轨迹。"""
+
 import uuid
 from datetime import datetime
 

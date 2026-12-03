@@ -1,3 +1,5 @@
+"""资料集接口：列表、创建、重命名、删除与重建索引。"""
+
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
@@ -5,17 +7,17 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, reindex_rate_limit, require_collection
 from app.db.session import get_db
 from app.models.collection import Collection
+from app.models.processing_job import JOB_KIND_REINDEX
 from app.models.user import User
 from app.schemas.collection import (
     CollectionCreate,
     CollectionOut,
-    CollectionReindexOut,
     CollectionReindexRequest,
     CollectionSummary,
     CollectionUpdate,
 )
 from app.schemas.conversation import ConversationCreate, ConversationOut
-from app.services import collections, conversations
+from app.services import collections, conversations, jobs
 
 router = APIRouter(prefix="/api/collections", tags=["collections"])
 
@@ -60,20 +62,34 @@ def delete_collection(
     return Response(status_code=204)
 
 
-@router.post("/{collection_id}/reindex", response_model=CollectionReindexOut)
+@router.post(
+    "/{collection_id}/reindex",
+    response_model=CollectionOut,
+    status_code=202,
+)
 def reindex_collection(
     payload: CollectionReindexRequest,
     collection: Collection = Depends(require_collection),
     db: Session = Depends(get_db),
     _: None = Depends(reindex_rate_limit),
-) -> CollectionReindexOut:
-    updated, chunk_count = collections.reindex_collection(
-        db, collection, payload.provider_key
+) -> CollectionOut:
+    """标记 running 并写入持久化队列，由 worker / 进程内 runner 执行。"""
+    collections.prepare_reindex(
+        db, collection, payload.provider_key, payload.document_ids
     )
-    return CollectionReindexOut(
-        **CollectionOut.model_validate(updated).model_dump(),
-        chunk_count=chunk_count,
+    jobs.enqueue(
+        db,
+        collection_id=collection.id,
+        kind=JOB_KIND_REINDEX,
+        provider_key=payload.provider_key,
+        document_ids=payload.document_ids,
+        # 重建索引会真实调用 Embedding 服务，失败时不自动重试，避免反复计费；
+        # 服务重启导致的未完成任务由启动逻辑重新入队，不消耗重试次数。
+        max_attempts=1,
     )
+    db.commit()
+    db.refresh(collection)
+    return CollectionOut.model_validate(collection)
 
 
 @router.get("/{collection_id}/conversations", response_model=list[ConversationOut])

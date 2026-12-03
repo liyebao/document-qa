@@ -1,3 +1,5 @@
+"""chunk_term 表：BM25 使用的分词词表。"""
+
 import uuid
 
 from sqlalchemy import ForeignKey, Index, Integer, Text, Uuid

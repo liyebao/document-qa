@@ -1,3 +1,5 @@
+/** 主题、字号等本地偏好与订阅。 */
+
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 /**
@@ -79,6 +81,7 @@ export function applyTheme(theme: ThemeMode): void {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
+  root.style.backgroundColor = theme === "dark" ? "#0f1218" : "#f7f8fb";
   // 移动端地址栏跟着变色；没有该 meta 时静默跳过。
   document
     .querySelector('meta[name="theme-color"]')
@@ -127,7 +130,16 @@ export function setThemeMode(theme: ThemeMode): void {
     return;
   }
   themeState = theme;
-  applyTheme(theme);
+  // 整页交叉淡化，让眼睛有时间适应明暗变化；不支持的浏览器直接切换。
+  if (
+    typeof document !== "undefined" &&
+    "startViewTransition" in document &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.startViewTransition(() => applyTheme(theme));
+  } else {
+    applyTheme(theme);
+  }
   saveTheme(theme);
   themeListeners.forEach((listener) => listener());
 }

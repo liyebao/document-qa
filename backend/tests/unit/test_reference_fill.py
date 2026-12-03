@@ -1,3 +1,5 @@
+"""单元测试：按条/章/节补全原文。"""
+
 import uuid
 from types import SimpleNamespace
 

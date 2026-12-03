@@ -1,3 +1,5 @@
+"""进程内滑动窗口限流。"""
+
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable

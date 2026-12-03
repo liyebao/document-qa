@@ -1,3 +1,5 @@
+"""单元测试：回收站恢复与彻底删除。"""
+
 import uuid
 from datetime import UTC, datetime
 from unittest.mock import Mock

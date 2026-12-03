@@ -1,3 +1,5 @@
+"""回收站条目与列表结构。"""
+
 import uuid
 from datetime import datetime
 from typing import Literal

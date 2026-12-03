@@ -1,3 +1,5 @@
+"""文件落盘、校验与路径解析。"""
+
 import codecs
 import hashlib
 import io

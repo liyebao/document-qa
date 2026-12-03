@@ -1,3 +1,5 @@
+"""model_provider_config 表：加密后的服务商密钥与模型选择。"""
+
 import uuid
 from datetime import datetime
 

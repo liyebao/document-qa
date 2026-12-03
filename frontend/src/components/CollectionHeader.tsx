@@ -1,3 +1,5 @@
+/** 资料集详情页头部：元信息与操作。 */
+
 import { Link } from "react-router-dom";
 import type { CollectionOut } from "../api/types";
 
@@ -59,9 +61,20 @@ export function CollectionHeader({
               type="button"
               onClick={onReindex}
               disabled={reindexing}
+              aria-busy={reindexing}
               className="btn-ghost h-10 px-3.5 text-sm"
             >
-              {reindexing ? "重建中…" : "重建索引"}
+              {reindexing ? (
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin rounded-full border-2 border-ink-line border-t-accent"
+                  />
+                  重建中…
+                </span>
+              ) : (
+                "重建索引"
+              )}
             </button>
           )}
         </div>

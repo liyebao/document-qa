@@ -1,3 +1,5 @@
+"""设置接口：服务商配置、密钥、偏好与显示名。"""
+
 import uuid
 
 from fastapi import APIRouter, Depends, Response

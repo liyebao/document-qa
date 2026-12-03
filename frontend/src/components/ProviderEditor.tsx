@@ -1,3 +1,5 @@
+/** 服务商配置编辑表单。 */
+
 import { useEffect, useState } from "react";
 import { errorMessage } from "../api/client";
 import {
@@ -14,6 +16,7 @@ import type {
 } from "../api/types";
 import { buildModelOptions, countUnlistedModels } from "../lib/modelOptions";
 import { NOTICE_AUTO_CLOSE_MS } from "../lib/notice";
+import { Select, type SelectOption } from "./Select";
 
 export const CUSTOM_MODEL = "__custom__";
 
@@ -271,8 +274,8 @@ export function ProviderEditor({ settings, onChanged }: Props) {
   const pendingSave = needsSave(buildPayload(), existing);
 
   return (
-    <section className="surface mt-6 overflow-hidden">
-      <div className="flex items-center justify-between border-b border-ink-line bg-paper-card px-5 py-4">
+    <section className="surface mt-6">
+      <div className="flex items-center justify-between rounded-t-xl border-b border-ink-line bg-paper-card px-5 py-4">
         <div>
           <h2 className="text-base font-semibold text-ink">连接配置</h2>
           <p className="mt-1 text-xs text-ink-mute">选择服务商并验证模型是否可用</p>
@@ -288,25 +291,28 @@ export function ProviderEditor({ settings, onChanged }: Props) {
             <label htmlFor="provider" className="text-sm font-medium text-ink-soft">
               服务商
             </label>
-            <select
+            <Select
               id="provider"
               value={providerKey}
-              onChange={(event) => loadProvider(event.target.value)}
-              className="field-select mt-2"
-            >
-              {settings.providers.map((item) => {
+              onChange={loadProvider}
+              ariaLabel="服务商"
+              options={settings.providers.map((item) => {
                 const configured = settings.configs.some(
                   (config) => config.provider_key === item.key,
                 );
-                return (
-                  <option key={item.key} value={item.key}>
-                    {item.label}
-                    {configured ? " · 已配置" : ""}
-                    {!item.requires_api_key ? " · 无需 Key" : ""}
-                  </option>
-                );
+                return {
+                  value: item.key,
+                  label: item.label,
+                  description: configured
+                    ? "已配置，可继续修改"
+                    : item.requires_api_key
+                      ? "需要 API Key"
+                      : "本地服务，无需 Key",
+                  badge: configured ? "已配置" : item.requires_api_key ? undefined : "免 Key",
+                  badgeTone: configured ? "success" : "muted",
+                };
               })}
-            </select>
+            />
           </div>
 
           <div>
@@ -355,26 +361,32 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                   >
                     检索模型
                   </label>
-                  <select
+                  <Select
                     id="embedding-model"
                     value={embeddingChoice}
-                    onChange={(event) => setEmbeddingChoice(event.target.value)}
-                    className="field-select mt-2"
-                  >
-                    {embeddingOptions.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.value}
-                        {item.installed
-                          ? " · 本地已安装"
+                    onChange={setEmbeddingChoice}
+                    ariaLabel="检索模型"
+                    options={[
+                      ...embeddingOptions.map((item): SelectOption => ({
+                        value: item.value,
+                        label: item.value,
+                        description: item.installed
+                          ? "本地已安装，可直接使用"
                           : localModels
-                            ? " · 未下载"
+                            ? "尚未下载，需先执行 ollama pull"
                             : item.recommended
-                              ? "（推荐）"
-                              : ""}
-                      </option>
-                    ))}
-                    <option value={CUSTOM_MODEL}>自定义模型…</option>
-                  </select>
+                              ? "服务商推荐模型"
+                              : "可用于文档向量化",
+                        badge: item.installed ? "已安装" : localModels ? "未下载" : item.recommended ? "推荐" : undefined,
+                        badgeTone: item.installed ? "success" : item.recommended ? "accent" : "muted",
+                      })),
+                      {
+                        value: CUSTOM_MODEL,
+                        label: "自定义模型…",
+                        description: "手动输入其他模型名称",
+                      },
+                    ]}
+                  />
                   {embeddingChoice === CUSTOM_MODEL && (
                     <input
                       value={embeddingCustom}
@@ -395,26 +407,42 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                 <label htmlFor="chat-model" className="text-sm font-medium text-ink-soft">
                   回答模型
                 </label>
-                <select
+                <Select
                   id="chat-model"
                   value={chatChoice}
-                  onChange={(event) => setChatChoice(event.target.value)}
-                  className="field-select mt-2"
-                >
-                  {chatOptions.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.value}
-                      {item.installed
-                        ? " · 本地已安装"
+                  onChange={setChatChoice}
+                  ariaLabel="回答模型"
+                  options={[
+                    ...chatOptions.map((item): SelectOption => ({
+                      value: item.value,
+                      label: item.value,
+                      description: item.installed
+                        ? "本地已安装，可直接使用"
                         : localModels
-                          ? " · 未下载"
+                          ? "尚未下载，需先执行 ollama pull"
                           : item.recommended
-                            ? "（推荐）"
-                            : ""}
-                    </option>
-                  ))}
-                  <option value={CUSTOM_MODEL}>自定义模型…</option>
-                </select>
+                            ? "服务商推荐模型"
+                            : "可用于生成最终回答",
+                      badge: item.installed
+                        ? "已安装"
+                        : localModels
+                          ? "未下载"
+                          : item.recommended
+                            ? "推荐"
+                            : undefined,
+                      badgeTone: item.installed
+                        ? "success"
+                        : item.recommended
+                          ? "accent"
+                          : "muted",
+                    })),
+                    {
+                      value: CUSTOM_MODEL,
+                      label: "自定义模型…",
+                      description: "手动输入其他模型名称",
+                    },
+                  ]}
+                />
                 {chatChoice === CUSTOM_MODEL && (
                   <input
                     value={chatCustom}
@@ -448,19 +476,20 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                 >
                   重排模型（可选）
                 </label>
-                <select
+                <Select
                   id="rerank-model"
                   value={rerankChoice}
-                  onChange={(event) => setRerankChoice(event.target.value)}
-                  className="field-select mt-2"
-                >
-                  <option value="">不启用重排</option>
-                  {provider.rerank_models.map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRerankChoice}
+                  ariaLabel="重排模型"
+                  options={[
+                    { value: "", label: "不启用重排", description: "使用默认混合检索排序" },
+                    ...provider.rerank_models.map((model) => ({
+                      value: model,
+                      label: model,
+                      description: "对前 15 条候选重新排序",
+                    })),
+                  ]}
+                />
                 <p className="mt-1 text-ui-2xs leading-relaxed text-ink-mute">
                   启用后对前 15 条候选重新排序；调用失败会自动回退，不影响问答。
                 </p>

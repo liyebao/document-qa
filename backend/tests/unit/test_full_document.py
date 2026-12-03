@@ -1,3 +1,5 @@
+"""单元测试：计数类问题的整篇补证。"""
+
 from types import SimpleNamespace
 from uuid import uuid4
 

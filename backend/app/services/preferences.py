@@ -1,3 +1,5 @@
+"""用户偏好与显示名的读写。"""
+
 from sqlalchemy.orm import Session
 
 from app.models.user import User

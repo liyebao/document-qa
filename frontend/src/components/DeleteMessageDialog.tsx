@@ -1,3 +1,5 @@
+/** 删除消息或会话的确认弹窗。 */
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { errorMessage } from "../api/client";
@@ -88,20 +90,47 @@ export function DeleteMessageDialog({
     <Overlay>
       <div
         ref={panelRef}
-        role="dialog"
+        role="alertdialog"
         aria-modal="true"
         aria-label="删除问答"
+        aria-describedby="delete-message-description"
         className="surface relative w-full rounded-2xl p-5 animate-rise"
       >
-        <h2 className="font-serif text-lg text-ink">删除这条问答？</h2>
-        <p className="mt-2 text-sm leading-6 text-ink-soft">
-          问题和对应的回答会一起删除，删除后不可恢复，也不会进入回收站。
-        </p>
-        <p className="mt-3 line-clamp-2 rounded-xl bg-paper-deep px-3 py-2 text-xs leading-5 text-ink-soft">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vermilion-wash text-vermilion">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="h-5 w-5"
+            >
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+              删除这条问答？
+            </h2>
+            <p
+              id="delete-message-description"
+              className="mt-1.5 text-sm leading-6 text-ink-soft"
+            >
+              问题和对应的回答会一起删除，删除后不可恢复，也不会进入回收站。
+            </p>
+          </div>
+        </div>
+        <p className="mt-4 line-clamp-2 rounded-xl border border-ink-line bg-paper-sunken px-3 py-2 text-xs leading-5 text-ink-soft">
           {preview}
         </p>
         {error ? (
-          <p role="alert" className="mt-2 text-xs text-vermilion">
+          <p
+            role="alert"
+            className="mt-3 rounded-lg bg-vermilion-wash px-3 py-2 text-xs leading-5 text-vermilion"
+          >
             {error}
           </p>
         ) : null}
@@ -113,7 +142,7 @@ export function DeleteMessageDialog({
             type="button"
             onClick={handleDelete}
             disabled={pending}
-            className="btn bg-vermilion text-paper hover:bg-vermilion-dark"
+            className="btn-danger disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
           >
             {pending ? "删除中…" : "删除"}
           </button>

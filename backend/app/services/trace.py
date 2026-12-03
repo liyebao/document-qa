@@ -1,3 +1,5 @@
+"""检索轨迹记录与日志输出。"""
+
 import json
 import logging
 from typing import TYPE_CHECKING

@@ -1,3 +1,5 @@
+/** 会话重命名与删除对话框。 */
+
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { errorMessage } from "../api/client";
@@ -24,6 +26,23 @@ function Overlay({ children }: { children: ReactNode }) {
       />
       <div className="relative w-full max-w-sm">{children}</div>
     </div>
+  );
+}
+
+function DeleteIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-5 w-5"
+    >
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+    </svg>
   );
 }
 
@@ -207,17 +226,33 @@ export function DeleteConversationDialog({
     <Overlay>
       <div
         ref={panelRef}
-        role="dialog"
+        role="alertdialog"
         aria-modal="true"
         aria-label="删除对话"
+        aria-describedby="delete-conversation-description"
         className="surface relative w-full rounded-2xl p-5 animate-rise"
       >
-        <h2 className="font-serif text-lg text-ink">删除这段对话？</h2>
-        <p className="mt-2 text-sm text-ink-soft">
-          「{target.title}」及其消息会被移到回收站，可在回收站恢复。
-        </p>
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vermilion-wash text-vermilion">
+            <DeleteIcon />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+              删除这段对话？
+            </h2>
+            <p
+              id="delete-conversation-description"
+              className="mt-1.5 text-sm leading-6 text-ink-soft"
+            >
+              「{target.title}」及其消息会被移到回收站，可在回收站恢复。
+            </p>
+          </div>
+        </div>
         {error ? (
-          <p role="alert" className="mt-2 text-xs text-vermilion">
+          <p
+            role="alert"
+            className="mt-3 rounded-lg bg-vermilion-wash px-3 py-2 text-xs leading-5 text-vermilion"
+          >
             {error}
           </p>
         ) : null}
@@ -233,7 +268,7 @@ export function DeleteConversationDialog({
           </button>
           <button
             type="button"
-            className="btn bg-vermilion text-paper hover:bg-vermilion-dark"
+            className="btn-danger disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
             onClick={handleConfirm}
             disabled={pending}
           >
@@ -336,18 +371,29 @@ export function DeleteManyConversationsDialog({
     <Overlay>
       <div
         ref={panelRef}
-        role="dialog"
+        role="alertdialog"
         aria-modal="true"
         aria-label="批量删除对话"
+        aria-describedby="delete-many-conversations-description"
         className="surface relative w-full rounded-2xl p-5 animate-rise"
       >
-        <h2 className="font-serif text-lg text-ink">
-          删除选中的 {queue.length} 段对话？
-        </h2>
-        <p className="mt-2 text-sm text-ink-soft">
-          这些对话及其消息会被移到回收站，可在回收站恢复。
-        </p>
-        <ul className="mt-3 max-h-32 space-y-1 overflow-y-auto rounded-xl bg-paper-deep px-3 py-2 text-xs leading-5 text-ink-soft">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vermilion-wash text-vermilion">
+            <DeleteIcon />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+              删除选中的 {queue.length} 段对话？
+            </h2>
+            <p
+              id="delete-many-conversations-description"
+              className="mt-1.5 text-sm leading-6 text-ink-soft"
+            >
+              这些对话及其消息会被移到回收站，可在回收站恢复。
+            </p>
+          </div>
+        </div>
+        <ul className="mt-4 max-h-32 space-y-1 overflow-y-auto rounded-xl border border-ink-line bg-paper-sunken px-3 py-2 text-xs leading-5 text-ink-soft">
           {queue.slice(0, 4).map((target) => (
             <li key={target.id} className="truncate">
               · {target.title}
@@ -356,7 +402,10 @@ export function DeleteManyConversationsDialog({
           {queue.length > 4 ? <li>…等共 {queue.length} 段</li> : null}
         </ul>
         {error ? (
-          <p role="alert" className="mt-2 text-xs leading-5 text-vermilion">
+          <p
+            role="alert"
+            className="mt-3 rounded-lg bg-vermilion-wash px-3 py-2 text-xs leading-5 text-vermilion"
+          >
             {error}
           </p>
         ) : null}
@@ -372,7 +421,7 @@ export function DeleteManyConversationsDialog({
           </button>
           <button
             type="button"
-            className="btn bg-vermilion text-paper hover:bg-vermilion-dark"
+            className="btn-danger disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
             onClick={handleConfirm}
             disabled={pending}
           >

@@ -1,3 +1,5 @@
+"""单元测试：并发摄取时的锁与状态。"""
+
 import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -90,7 +92,9 @@ def test_replacement_retires_concurrent_sibling_from_same_previous_version(
     monkeypatch.setattr(ingestion.storage, "stored_path", lambda _path: stored)
     monkeypatch.setattr(ingestion, "_resolve_embedding_config", lambda *_args: config)
     monkeypatch.setattr(
-        ingestion.embeddings, "embed_texts", lambda *_args: [[0.1, 0.2]]
+        ingestion.embeddings,
+        "embed_texts",
+        lambda *_args, **_kwargs: [[0.1, 0.2]],
     )
 
     ingestion._ingest_document_locked(db, document.id)

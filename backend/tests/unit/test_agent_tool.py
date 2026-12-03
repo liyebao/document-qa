@@ -1,3 +1,5 @@
+"""单元测试：Agent 工具循环的调用与回退。"""
+
 from types import SimpleNamespace
 
 from app.core.errors import AppError

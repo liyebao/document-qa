@@ -1,3 +1,5 @@
+/** 单元测试：悬停显隐包装组件。 */
+
 import { act } from "react";
 import { Simulate } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";

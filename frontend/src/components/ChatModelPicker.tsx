@@ -1,3 +1,5 @@
+/** 对话模型选择器。 */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { errorMessage } from "../api/client";
@@ -182,10 +184,10 @@ export function ChatModelPicker() {
         aria-expanded={open}
         aria-label={current ? `回答模型：${current.model}` : "选择回答模型"}
         title={current ? `${current.provider_label} · ${current.model}` : "选择回答模型"}
-        className={`inline-flex h-9 max-w-[16rem] items-center gap-2 rounded-full border px-3 text-xs font-medium transition duration-200 ease-out ${
+        className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition duration-200 ease-out ${
           open
-            ? "border-accent/40 bg-accent-wash text-accent"
-            : "border-ink-line bg-paper-card/80 text-ink-soft hover:border-accent/40 hover:bg-accent-wash hover:text-accent"
+            ? "bg-accent-wash text-accent"
+            : "text-ink-soft hover:bg-paper hover:text-ink"
         }`}
       >
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-jade" />
@@ -201,8 +203,8 @@ export function ChatModelPicker() {
       </button>
 
       {open ? (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-ink-line bg-paper-card shadow-lift">
-          <div className="flex items-start justify-between gap-3 border-b border-ink-line px-4 py-3">
+        <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-line bg-paper-card p-1.5 shadow-lift">
+          <div className="flex items-start justify-between gap-3 border-b border-ink-line px-3.5 py-2.5">
             <div>
               <p className="text-sm font-semibold text-ink">回答模型</p>
               <p className="mt-0.5 text-ui-xs text-ink-mute">
@@ -232,7 +234,7 @@ export function ChatModelPicker() {
             role="menu"
             aria-label="选择回答模型"
             onKeyDown={handleMenuKeyDown}
-            className="max-h-72 overflow-y-auto p-1.5"
+            className="max-h-60 overflow-y-auto p-1"
           >
             {loading ? (
               <p className="px-3 py-5 text-center text-sm text-ink-mute">正在读取模型…</p>
@@ -256,7 +258,7 @@ export function ChatModelPicker() {
                   aria-checked={option.active}
                   disabled={switchingId !== null}
                   onClick={() => void selectModel(option)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
                     option.active
                       ? "bg-accent-wash"
                       : "hover:bg-paper disabled:cursor-not-allowed disabled:opacity-60"

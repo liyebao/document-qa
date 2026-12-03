@@ -1,9 +1,12 @@
+"""集成测试：上传→入库→提问→引用 的主流程。"""
+
 import os
+import time
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 pytestmark = [
     pytest.mark.integration,
@@ -99,7 +102,7 @@ def test_upload_ask_citation_and_delete_flow(client: TestClient, monkeypatch) ->
     )
     collection_id = collection.json()["id"]
 
-    def fake_embed(_config, texts):
+    def fake_embed(_config, texts, **_kwargs):
         return [[0.1, 0.2, 0.3, 0.4] for _ in texts]
 
     monkeypatch.setattr("app.services.embeddings.embed_texts", fake_embed)
@@ -122,6 +125,8 @@ def test_upload_ask_citation_and_delete_flow(client: TestClient, monkeypatch) ->
         f"/api/collections/{collection_id}/documents", headers=headers
     ).json()
     assert documents[0]["status"] == "ready"
+    assert documents[0]["progress"] == 100
+    assert documents[0]["progress_stage"] == "已完成"
 
     original = client.get(f"/api/documents/{document_id}/file", headers=headers)
     assert original.status_code == 200
@@ -236,7 +241,7 @@ def _upload_markdown(
 
 
 def _fake_embedding(dimension: int = 4):
-    def fake(_config, texts):
+    def fake(_config, texts, **_kwargs):
         return [[0.1, 0.2, 0.3, 0.4][:dimension] for _ in texts]
 
     return fake
@@ -247,7 +252,7 @@ def test_reindex_switches_embedding_dimension(client: TestClient, monkeypatch) -
     headers = _headers(token)
     _save_provider(client, headers)
 
-    def fake_embed(config, texts):
+    def fake_embed(config, texts, **_kwargs):
         dimension = 6 if config.embedding_model == "custom-embed" else 4
         return [[0.1, 0.2, 0.3, 0.4, 0.5, 0.6][:dimension] for _ in texts]
 
@@ -268,11 +273,24 @@ def test_reindex_switches_embedding_dimension(client: TestClient, monkeypatch) -
     reindexed = client.post(
         f"/api/collections/{collection['id']}/reindex", json={}, headers=headers
     )
-    assert reindexed.status_code == 200, reindexed.text
+    assert reindexed.status_code == 202, reindexed.text
+    assert reindexed.json()["reindex_status"] == "running"
+
+    # TestClient 通常会在响应后执行 BackgroundTasks；仍轮询一下，避免时序差异。
+    deadline = time.monotonic() + 10
     payload = reindexed.json()
+    while payload["reindex_status"] == "running" and time.monotonic() < deadline:
+        time.sleep(0.05)
+        current = client.get(
+            f"/api/collections/{collection['id']}", headers=headers
+        ).json()
+        payload = current
+    assert payload["reindex_status"] == "succeeded", payload
     assert payload["embedding_dimension"] == 6
     assert payload["index_version"] == 2
-    assert payload["chunk_count"] >= 1
+    assert payload["reindex_chunk_count"] >= 1
+    assert payload["reindex_progress"] == 100
+    assert payload["reindex_progress_stage"] == "重建完成"
 
     empty = _create_collection(client, headers, "空资料集")
     empty_reindex = client.post(
@@ -288,6 +306,138 @@ def test_reindex_switches_embedding_dimension(client: TestClient, monkeypatch) -
     )
     assert missing_provider.status_code == 422
     assert missing_provider.json()["error"]["code"] == "MODEL_NOT_CONFIGURED"
+
+
+def test_reindex_job_resumes_after_backend_restart(
+    client: TestClient, monkeypatch
+) -> None:
+    """后端在重建途中挂掉：重启后任务重新入队并继续执行完。"""
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.session import SessionLocal
+    from app.models.collection import REINDEX_STATUS_RUNNING, Collection
+    from app.models.processing_job import (
+        JOB_KIND_REINDEX,
+        JOB_STATUS_PENDING,
+        JOB_STATUS_RUNNING,
+        JOB_STATUS_SUCCEEDED,
+        ProcessingJob,
+    )
+    from app.services import jobs
+
+    token = _register(client, f"resume-{uuid.uuid4().hex[:8]}@example.com")
+    headers = _headers(token)
+    _save_provider(client, headers)
+    monkeypatch.setattr("app.services.embeddings.embed_texts", _fake_embedding(4))
+
+    collection = _create_collection(client, headers, "重启续跑资料集")
+    _upload_markdown(client, headers, collection["id"], "# 重启\n\n需要重建索引的正文。")
+
+    with SessionLocal() as db:
+        stored = db.get(Collection, uuid.UUID(collection["id"]))
+        stored.reindex_status = REINDEX_STATUS_RUNNING
+        db.commit()
+        job = jobs.enqueue(
+            db, collection_id=stored.id, kind=JOB_KIND_REINDEX, max_attempts=1
+        )
+        # 模拟进程崩溃：任务停在 running，锁还挂在已经不存在的 worker 上。
+        job.status = JOB_STATUS_RUNNING
+        job.locked_by = "dead-worker"
+        job.locked_at = datetime.now(UTC) - timedelta(minutes=30)
+        db.commit()
+        job_id = job.id
+
+        # 启动逻辑（进程内 runner / worker 启动时）把 running 重新放回 pending。
+        assert jobs.requeue_running(db, kind=JOB_KIND_REINDEX) >= 1
+        db.refresh(job)
+        assert job.status == JOB_STATUS_PENDING
+
+    deadline = time.monotonic() + 20
+    payload: dict = {}
+    while time.monotonic() < deadline:
+        payload = client.get(
+            f"/api/collections/{collection['id']}", headers=headers
+        ).json()
+        if payload["reindex_status"] == "succeeded":
+            break
+        time.sleep(0.2)
+
+    assert payload["reindex_status"] == "succeeded", payload
+    assert payload["reindex_chunk_count"] >= 1
+    assert payload["reindex_progress"] == 100
+    assert payload["reindex_progress_stage"] == "重建完成"
+    with SessionLocal() as db:
+        finished = db.get(ProcessingJob, job_id)
+        assert finished.status == JOB_STATUS_SUCCEEDED
+
+
+def test_partial_reindex_only_selected_documents(
+    client: TestClient, monkeypatch
+) -> None:
+    """按文件重建只重算选中的文件，chunk_count 也只统计选中范围。"""
+    from app.db.session import SessionLocal
+    from app.models.chunk import Chunk
+    from app.models.document import Document
+
+    token = _register(client, f"partial-{uuid.uuid4().hex[:8]}@example.com")
+    headers = _headers(token)
+    _save_provider(client, headers)
+    monkeypatch.setattr("app.services.embeddings.embed_texts", _fake_embedding(4))
+
+    collection = _create_collection(client, headers, "按文件重建资料集")
+    first = _upload_markdown(
+        client, headers, collection["id"], "# 第一篇\n\n第一篇正文。", "first.md"
+    )
+    second = _upload_markdown(
+        client, headers, collection["id"], "# 第二篇\n\n第二篇正文。", "second.md"
+    )
+
+    with SessionLocal() as db:
+        counts = dict(
+            db.execute(
+                select(Chunk.document_id, func.count())
+                .where(Chunk.document_id.in_([uuid.UUID(first["id"]), uuid.UUID(second["id"])]))
+                .group_by(Chunk.document_id)
+            ).all()
+        )
+    selected_chunks = counts[uuid.UUID(first["id"])]
+    assert selected_chunks >= 1
+    assert counts[uuid.UUID(second["id"])] >= 1
+
+    response = client.post(
+        f"/api/collections/{collection['id']}/reindex",
+        json={"document_ids": [first["id"]]},
+        headers=headers,
+    )
+    assert response.status_code == 202, response.text
+
+    deadline = time.monotonic() + 20
+    payload = response.json()
+    while payload["reindex_status"] == "running" and time.monotonic() < deadline:
+        time.sleep(0.05)
+        payload = client.get(
+            f"/api/collections/{collection['id']}", headers=headers
+        ).json()
+
+    assert payload["reindex_status"] == "succeeded", payload
+    assert payload["reindex_chunk_count"] == selected_chunks
+    assert payload["reindex_progress"] == 100
+
+    with SessionLocal() as db:
+        first_document = db.get(Document, uuid.UUID(first["id"]))
+        second_document = db.get(Document, uuid.UUID(second["id"]))
+        assert first_document.reindex_status == "succeeded"
+        assert first_document.reindex_progress == 100
+        # 未选中的文件不参与本轮重建，不应该被标记为完成。
+        assert second_document.reindex_status is None
+
+    invalid = client.post(
+        f"/api/collections/{collection['id']}/reindex",
+        json={"document_ids": [str(uuid.uuid4())]},
+        headers=headers,
+    )
+    assert invalid.status_code == 409
+    assert invalid.json()["error"]["code"] == "DOCUMENT_NOT_READY"
 
 
 def test_replace_disable_and_chunk_cleanup(client: TestClient, monkeypatch) -> None:

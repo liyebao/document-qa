@@ -1,3 +1,5 @@
+"""单元测试：PPTX 表格提取。"""
+
 from io import BytesIO
 
 from pptx import Presentation

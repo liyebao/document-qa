@@ -1,3 +1,5 @@
+/** 单元测试：检索过程的折叠展示。 */
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { RetrievalTraceData } from "../api/types";

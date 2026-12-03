@@ -8,8 +8,9 @@ Create Date: 2026-11-09
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from pgvector.sqlalchemy import Vector
+
+from alembic import op
 
 revision: str = "0001_initial"
 down_revision: str | None = None

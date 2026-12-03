@@ -1,3 +1,5 @@
+/** 单元测试：显示名设置。 */
+
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";

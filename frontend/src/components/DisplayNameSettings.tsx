@@ -1,3 +1,5 @@
+/** 显示名设置表单。 */
+
 import { type FormEvent, useEffect, useState } from "react";
 import { errorMessage } from "../api/client";
 import { fetchUserPreferences, saveUserPreferences } from "../api/settings";
@@ -53,31 +55,33 @@ export function DisplayNameSettings() {
         </div>
       </div>
 
-      <form className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={handleSubmit}>
-        <div className="min-w-0 flex-1">
-          <label htmlFor="display-name" className="text-sm font-medium text-ink">
-            你的称呼
-          </label>
-          <input
-            id="display-name"
-            name="display-name"
-            type="text"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            maxLength={20}
-            autoComplete="off"
-            placeholder="例如：示例称呼"
-            disabled={loading || saving}
-            aria-describedby="display-name-hint"
-            className="field mt-2"
-          />
-          <p id="display-name-hint" className="mt-2 text-xs leading-5 text-ink-mute">
-            最多 20 个字符；留空并保存可清除。
-          </p>
+      <form className="mt-5" onSubmit={handleSubmit}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <label htmlFor="display-name" className="text-sm font-medium text-ink">
+              你的称呼
+            </label>
+            <input
+              id="display-name"
+              name="display-name"
+              type="text"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              maxLength={20}
+              autoComplete="off"
+              placeholder="例如：示例称呼"
+              disabled={loading || saving}
+              aria-describedby="display-name-hint"
+              className="field mt-2"
+            />
+          </div>
+          <button type="submit" disabled={loading || saving} className="btn-accent shrink-0 disabled:opacity-50">
+            {saving ? "保存中…" : "保存称呼"}
+          </button>
         </div>
-        <button type="submit" disabled={loading || saving} className="btn-accent shrink-0 disabled:opacity-50">
-          {saving ? "保存中…" : "保存称呼"}
-        </button>
+        <p id="display-name-hint" className="mt-2 text-xs leading-5 text-ink-mute">
+          最多 20 个字符；留空并保存可清除。
+        </p>
       </form>
 
       {error ? (

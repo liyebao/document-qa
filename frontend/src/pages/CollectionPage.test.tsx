@@ -1,3 +1,5 @@
+/** 单元测试：资料集详情页。 */
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
@@ -71,6 +73,13 @@ function collection(id: string): CollectionOut {
     embedding_model: null,
     embedding_dimension: null,
     index_version: 1,
+    reindex_status: "idle",
+    reindex_started_at: null,
+    reindex_finished_at: null,
+    reindex_error: null,
+    reindex_chunk_count: null,
+    reindex_progress: 0,
+    reindex_progress_stage: null,
     created_at: "2026-11-20T10:00:00Z",
   };
 }
@@ -84,6 +93,12 @@ function doc(id: string, enabled = true): DocumentItem {
     checksum: id,
     version: 1,
     status: "ready",
+    progress: 100,
+    progress_stage: "已完成",
+    reindex_status: null,
+    reindex_progress: 0,
+    reindex_progress_stage: null,
+    reindex_error: null,
     failure_reason: null,
     source_type: "upload",
     source_url: null,

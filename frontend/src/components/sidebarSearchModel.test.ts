@@ -1,3 +1,5 @@
+/** 单元测试：搜索结果的排序与过滤。 */
+
 import { describe, expect, it } from "vitest";
 import type { SearchItem } from "../api/search";
 import { groupSearchItems, searchItemPath, stepIndex } from "./sidebarSearchModel";

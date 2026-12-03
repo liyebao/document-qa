@@ -1,3 +1,5 @@
+/** 对话页：消息流、检索信息面板与输入区。 */
+
 import {
   FormEvent,
   KeyboardEvent,
@@ -8,16 +10,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router-dom";
-import { errorMessage } from "../api/client";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError, errorMessage } from "../api/client";
 import { getConversation } from "../api/conversations";
 import { listDocuments } from "../api/documents";
 import type { ConversationDetail, DocumentItem, Message } from "../api/types";
 import { ChatMessage } from "../components/ChatMessage";
 import { ChatModelPicker } from "../components/ChatModelPicker";
 import { DeleteMessageDialog } from "../components/DeleteMessageDialog";
-import { HoverReveal } from "../components/HoverReveal";
 import { RetrievalTrace } from "../components/RetrievalTrace";
+import { ScopePicker } from "../components/ScopePicker";
 import {
   consumeAnswer,
   getAnswer,
@@ -26,6 +28,7 @@ import {
   useAnswer,
 } from "../app/chatStreams";
 import { notifyConversationsChanged, subscribeConversationRenamed } from "../app/recent";
+import { shouldShowPendingQuestion } from "../lib/pendingQuestion";
 import { createRequestSequence } from "../lib/requestSequence";
 
 const MAX_QUESTION_INPUT_HEIGHT = 200;
@@ -33,12 +36,12 @@ const MAX_QUESTION_INPUT_HEIGHT = 200;
 export function ConversationPage() {
   const params = useParams<{ conversationId: string }>();
   const conversationId = params.conversationId ?? "";
+  const navigate = useNavigate();
 
   const [conversation, setConversation] = useState<ConversationDetail | null>(null);
   const [question, setQuestion] = useState("");
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [scopeIds, setScopeIds] = useState<string[]>([]);
-  const [scopeOpen, setScopeOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
@@ -97,15 +100,21 @@ export function ConversationPage() {
       );
       setError(null);
     } catch (err) {
-      if (isCurrent()) {
-        setError(errorMessage(err));
+      if (!isCurrent()) {
+        return;
       }
+      // 会话已被删除或链接失效：回到首页，避免把一次过期访问显示成项目报错。
+      if (err instanceof ApiError && err.status === 404) {
+        navigate("/", { replace: true });
+        return;
+      }
+      setError(errorMessage(err));
     } finally {
       if (isCurrent()) {
         setLoading(false);
       }
     }
-  }, [conversationId]);
+  }, [conversationId, navigate]);
 
   useEffect(() => {
     void load();
@@ -125,7 +134,6 @@ export function ConversationPage() {
     setConversation(null);
     setDocuments([]);
     setScopeIds([]);
-    setScopeOpen(false);
     setQuestion("");
     setError(null);
     setLoading(Boolean(conversationId));
@@ -338,9 +346,11 @@ export function ConversationPage() {
 
   // 回答进行中且问题还没落库（刚提交，或离开后又回来）时，本地补一条问题气泡。
   const pendingQuestionText =
-    answer?.status === "streaming" &&
-    !conversation?.messages.some(
-      (message) => message.role === "user" && message.content === answer.question,
+    answer &&
+    shouldShowPendingQuestion(
+      answer.status,
+      answer.startedAt,
+      conversation?.messages ?? [],
     )
       ? answer.question
       : null;
@@ -375,70 +385,6 @@ export function ConversationPage() {
           <h1 className="display-title mt-2 truncate text-xl sm:text-2xl">
             {conversation.title}
           </h1>
-        </div>
-
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setScopeOpen((open) => !open)}
-            aria-expanded={scopeOpen}
-            className="inline-flex items-center gap-2 rounded-lg border border-ink-line bg-paper-card px-3 py-2 text-xs font-medium text-ink-soft transition hover:border-accent/40 hover:text-accent"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-            {scopeIds.length === 0 ? "整个资料集" : `已选 ${scopeIds.length} 份`}
-            <span className="text-[10px] text-ink-mute" aria-hidden="true">
-              {scopeOpen ? "▴" : "▾"}
-            </span>
-          </button>
-
-          {scopeOpen && (
-            <div className="absolute right-0 top-full z-20 mt-2 w-72 rounded-xl border border-ink-line bg-paper-card p-2 shadow-lift">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-xs font-semibold text-ink-soft">检索范围</span>
-                {scopeIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setScopeIds([])}
-                    className="text-xs font-medium text-accent transition hover:text-accent-dark"
-                  >
-                    恢复整个资料集
-                  </button>
-                )}
-              </div>
-              <div className="mt-1 max-h-56 overflow-y-auto">
-                {documents.length === 0 ? (
-                  <p className="px-2 py-3 text-sm text-ink-mute">
-                    当前资料集还没有可检索的文件。
-                  </p>
-                ) : (
-                  documents.map((document) => (
-                    <label
-                      key={document.id}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-ink-soft transition hover:bg-paper hover:text-ink"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={scopeIds.includes(document.id)}
-                        onChange={(event) =>
-                          setScopeIds((current) =>
-                            event.target.checked
-                              ? [...current, document.id]
-                              : current.filter((id) => id !== document.id),
-                          )
-                        }
-                      />
-                      <HoverReveal label={document.filename} className="truncate">
-                        {document.filename}
-                      </HoverReveal>
-                      <span className="ml-auto shrink-0 text-xs text-ink-mute">
-                        {document.format}
-                      </span>
-                    </label>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -590,8 +536,15 @@ export function ConversationPage() {
               placeholder="围绕当前资料集提问…"
               className="block min-h-[54px] w-full resize-none overflow-y-hidden bg-transparent px-3 pb-1 pt-3 text-sm leading-6 text-ink outline-none placeholder:text-ink-mute"
             />
-            <div className="flex items-center justify-between gap-3 px-1 pb-0.5">
-              <ChatModelPicker />
+            <div className="flex items-center justify-between gap-3 px-1 pb-0.5 pt-1.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <ScopePicker
+                  documents={documents}
+                  selectedIds={scopeIds}
+                  onChange={setScopeIds}
+                />
+                <ChatModelPicker />
+              </div>
               {sending ? (
                 <button
                   type="button"

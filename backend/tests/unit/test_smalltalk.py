@@ -1,3 +1,5 @@
+"""单元测试：寒暄识别与直接作答。"""
+
 from types import SimpleNamespace
 
 import pytest

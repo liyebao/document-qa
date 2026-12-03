@@ -1,3 +1,5 @@
+"""单元测试：设置结构的校验与脱敏。"""
+
 import pytest
 from pydantic import ValidationError
 

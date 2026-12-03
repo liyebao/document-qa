@@ -165,17 +165,24 @@
 
 ### POST `/api/collections/{id}/reindex`
 
-用当前用户最近保存的 Embedding 配置（或请求中指定的服务商）重算该资料集全部片段向量。切换 Embedding 模型或向量维度后必须调用。
+用当前用户最近保存的 Embedding 配置（或请求中指定的服务商）重算片段向量。不传 `document_ids` 时重建整个资料集；传入时只重建选中的文件。
 
 请求：
 
 ```json
-{ "provider_key": "openai" }
+{
+  "provider_key": "openai",
+  "document_ids": ["<document-uuid>", "<document-uuid>"]
+}
 ```
 
-`provider_key` 可省略或为 `null`，表示使用最近更新的、支持 Embedding 的服务商配置。
+- `provider_key` 可省略或为 `null`，表示使用最近更新的、支持 Embedding 的服务商配置。
+- `document_ids` 省略或为 `null` 时全量重建；为空数组时按全量处理。
+- 按文件重建要求这些文件属于该资料集、状态为 `ready`、是当前版本，并且不能更换 Embedding 模型或维度；换模型必须全量重建，否则返回 `422 REINDEX_MODEL_CHANGE_REQUIRES_FULL`。
+- 选中的文件不存在或未处理完成时返回 `409 DOCUMENT_NOT_READY`。
+- 重建按文件逐个执行：同一时间只处理一个文件，其余文件为 `queued`。每个文件通过 `documents[].reindex_status`、`reindex_progress`、`reindex_progress_stage` 返回自己的排队/执行/完成进度。
 
-响应 `200`：
+响应 `202`：立即返回已标记为 `running` 的资料集，实际向量重算在后台继续。
 
 ```json
 {
@@ -184,14 +191,30 @@
   "embedding_provider": "openai",
   "embedding_model": "text-embedding-3-small",
   "embedding_dimension": 1536,
-  "index_version": 2,
-  "created_at": "2026-11-09T12:00:00Z",
-  "chunk_count": 128
+  "index_version": 1,
+  "reindex_status": "running",
+  "reindex_started_at": "2026-11-09T12:00:00Z",
+  "reindex_finished_at": null,
+  "reindex_error": null,
+  "reindex_chunk_count": null,
+  "reindex_progress": 45,
+  "reindex_progress_stage": "向量化 320/520",
+  "created_at": "2026-11-09T11:00:00Z"
 }
 ```
 
+客户端通过 `GET /api/collections/{id}` 轮询状态：
+
+- `running`：任务已入队或正在重建，文件暂时视为处理中；`reindex_progress`（0–100）与 `reindex_progress_stage` 给出当前阶段。
+- `succeeded`：完成，`reindex_chunk_count` 为本轮片段数，`index_version` 已递增，进度为 100。
+- `failed`：失败，`reindex_error` 给出原因；`reindex_finished_at` 为结束时间。
+
+重建任务写入 `processing_jobs`（`kind = "reindex"`），由独立 worker 或 inline 模式的内置 runner 消费：
+
+- 离开页面或关闭浏览器不会取消任务。
+- 后端进程重启后，未完成的重建任务会重新入队并继续执行。
+- 重建索引会真实调用 Embedding 服务，失败后不自动重试，避免重复计费；状态标记为 `failed`，由用户手动重新发起。
 - 全部向量请求成功后才写库并切换；失败时旧向量和旧元数据保持不变。
-- 成功后 `index_version` 递增，避免新旧向量空间混用。
 - 该接口同步执行，耗时取决于片段数量和 Embedding 服务；前端超时时间放宽到 10 分钟。
 - 资料集没有可重建片段时返回 `409 REINDEX_EMPTY`；同一资料集已有重建任务时返回 `409 REINDEX_IN_PROGRESS`。
 
@@ -224,6 +247,12 @@
   "checksum": "<sha256>",
   "version": 1,
   "status": "processing",
+  "progress": 0,
+  "progress_stage": "等待处理",
+  "reindex_status": null,
+  "reindex_progress": 0,
+  "reindex_progress_stage": null,
+  "reindex_error": null,
   "failure_reason": null,
   "is_enabled": true,
   "is_current": true,
@@ -231,7 +260,7 @@
 }
 ```
 
-处理状态：`processing` → `ready` 或 `failed`。失败原因通过 `failure_reason` 返回。
+处理状态：`processing` → `ready` 或 `failed`。`processing` 期间通过 `progress`（0–100）和 `progress_stage` 返回当前阶段；`ready` 时进度为 100。失败原因通过 `failure_reason` 返回。
 
 ### POST `/api/collections/{id}/documents/text`
 

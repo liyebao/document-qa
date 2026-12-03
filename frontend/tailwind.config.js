@@ -27,6 +27,11 @@ export default {
           dark: "rgb(var(--accent-dark) / <alpha-value>)",
           wash: "rgb(var(--accent-wash) / <alpha-value>)",
         },
+        bubble: {
+          DEFAULT: "rgb(var(--bubble) / <alpha-value>)",
+          text: "rgb(var(--bubble-text) / <alpha-value>)",
+          border: "rgb(var(--bubble-border) / <alpha-value>)",
+        },
         vermilion: {
           DEFAULT: "rgb(var(--vermilion) / <alpha-value>)",
           dark: "rgb(var(--vermilion-dark) / <alpha-value>)",

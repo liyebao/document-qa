@@ -1,3 +1,5 @@
+/** 检索过程摘要与明细。 */
+
 import type { RetrievalTraceData } from "../api/types";
 import { traceSummary } from "../lib/retrievalTrace";
 

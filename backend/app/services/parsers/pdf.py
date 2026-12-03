@@ -1,3 +1,5 @@
+"""PDF 解析：文本层、分页与表格。"""
+
 import re
 from io import BytesIO
 from pathlib import Path
@@ -155,6 +157,25 @@ def _blocks_from_page(
     return blocks
 
 
+def _despace_sparse_text(text: str) -> str:
+    """逐字定位的 PDF 会把 "abuse" 拆成 "a b u s e"、把中文拆成 "滥 用"。
+
+    这类文本按空格切分后单字符占绝大多数，检索既命中不到原词，模型也数不清编号。
+    只在单字符占多数时（逐字排版的扫描/转换件）才合并空格，正常 PDF 不受影响。
+    """
+    tokens = text.split()
+    if not tokens:
+        return text
+    singles = sum(1 for token in tokens if len(token) == 1)
+    if singles / len(tokens) < 0.4:
+        return text
+    text = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])", "", text)
+    text = re.sub(r"(?<=[A-Za-z0-9])[ \t]+(?=[A-Za-z0-9])", "", text)
+    text = re.sub(r"[ \t]+(?=[，。；：、！？）》」”])", "", text)
+    text = re.sub(r"(?<=[（《「“])[ \t]+", "", text)
+    return text
+
+
 def parse_pdf(data: bytes | Path) -> list[TextBlock]:
     try:
         reader = PdfReader(BytesIO(data) if isinstance(data, bytes) else data)
@@ -171,7 +192,11 @@ def parse_pdf(data: bytes | Path) -> list[TextBlock]:
             raise ParseError(f"PDF 第 {page_number} 页文本提取失败") from exc
         if not text:
             continue
-        blocks.extend(_blocks_from_page(text, page_number, heading_stack, table_state))
+        blocks.extend(
+            _blocks_from_page(
+                _despace_sparse_text(text), page_number, heading_stack, table_state
+            )
+        )
 
     if not blocks:
         raise ParseError("未从 PDF 中提取到文本，可能是扫描件或空文件")

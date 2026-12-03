@@ -1,3 +1,5 @@
+"""单元测试：后台任务状态流转与重试。"""
+
 from datetime import timedelta
 
 from app.services.jobs import backoff_delay

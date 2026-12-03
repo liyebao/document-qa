@@ -1,3 +1,5 @@
+/** 对话框焦点锁定与 Esc 关闭。 */
+
 import { useEffect } from "react";
 import type { RefObject } from "react";
 

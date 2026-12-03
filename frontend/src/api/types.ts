@@ -1,3 +1,5 @@
+/** 接口数据结构类型定义。 */
+
 export interface ProviderInfo {
   key: string;
   label: string;
@@ -57,6 +59,8 @@ export interface ConnectionTestResult {
   message: string;
 }
 
+export type ReindexStatus = "idle" | "running" | "succeeded" | "failed";
+
 export interface CollectionOut {
   id: string;
   name: string;
@@ -64,6 +68,13 @@ export interface CollectionOut {
   embedding_model: string | null;
   embedding_dimension: number | null;
   index_version: number;
+  reindex_status: ReindexStatus;
+  reindex_started_at: string | null;
+  reindex_finished_at: string | null;
+  reindex_error: string | null;
+  reindex_chunk_count: number | null;
+  reindex_progress: number;
+  reindex_progress_stage: string | null;
   created_at: string;
 }
 
@@ -79,6 +90,12 @@ export interface DocumentItem {
   checksum: string;
   version: number;
   status: string;
+  progress: number;
+  progress_stage: string | null;
+  reindex_status: string | null;
+  reindex_progress: number;
+  reindex_progress_stage: string | null;
+  reindex_error: string | null;
   failure_reason: string | null;
   source_type: string;
   source_url: string | null;
@@ -96,6 +113,21 @@ export interface Citation {
   document_name: string;
   source_location: string;
   quote_snapshot: string;
+}
+
+export interface DocumentPreviewBlock {
+  chunk_id: string;
+  ordinal: number;
+  source_location: string;
+  text: string;
+}
+
+export interface DocumentPreviewResult {
+  document_id: string;
+  document_name: string;
+  format: string;
+  truncated: boolean;
+  blocks: DocumentPreviewBlock[];
 }
 
 interface RetrievalTraceDocument {
@@ -124,10 +156,6 @@ export interface Message {
   created_at: string;
   citations: Citation[];
   retrieval_trace?: RetrievalTraceData;
-}
-
-export interface CollectionReindexResult extends CollectionOut {
-  chunk_count: number;
 }
 
 export interface ConversationSummary {

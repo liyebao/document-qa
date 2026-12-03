@@ -1,3 +1,5 @@
+/** 侧边栏搜索框与结果面板。 */
+
 import {
   useCallback,
   useEffect,
@@ -5,7 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
 } from "react";
 import { useNavigate } from "react-router-dom";
@@ -23,9 +25,15 @@ interface SidebarSearchProps {
   onNavigate?: () => void;
   /** 允许侧边栏从折叠态展开后把焦点直接交给搜索框。 */
   inputRef?: MutableRefObject<HTMLInputElement | null>;
+  /** 从折叠态进入时直接展开搜索。 */
+  autoFocus?: boolean;
 }
 
-export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
+export function SidebarSearch({
+  onNavigate,
+  inputRef,
+  autoFocus = false,
+}: SidebarSearchProps) {
   const navigate = useNavigate();
   const listboxId = useId();
   const inputId = useId();
@@ -35,6 +43,7 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
   const [message, setMessage] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(autoFocus);
   // 序号守卫：后发的响应才允许写状态，防止慢请求覆盖新结果。
   const requestSeq = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -46,6 +55,39 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
       inputRef.current = node;
     }
   };
+
+  useEffect(() => {
+    if (autoFocus) {
+      setExpanded(true);
+      localInputRef.current?.focus();
+    }
+  }, [autoFocus]);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setExpanded(true);
+        setEditable(true);
+        window.setTimeout(() => localInputRef.current?.focus(), 0);
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) {
+      return;
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [expanded]);
 
   // 浏览器自动填充（密码管理器/表单记忆）不走用户操作，改 autocomplete 属性拦不住。
   // 这里用两层防御：输入框先只读，用户真正按下指针或键盘后才可编辑；
@@ -114,6 +156,7 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
         return;
       }
       setOpen(false);
+      setExpanded(false);
       setQuery("");
       setItems([]);
       setStatus("idle");
@@ -123,7 +166,18 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
     [navigate, onNavigate],
   );
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const collapseSearch = useCallback(() => {
+    setExpanded(false);
+    setOpen(false);
+    setQuery("");
+    setItems([]);
+    setStatus("idle");
+    setMessage("");
+    setActiveIndex(-1);
+    window.setTimeout(() => localInputRef.current?.blur(), 0);
+  }, []);
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (flatItems.length === 0) {
         return;
@@ -148,8 +202,7 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
       if (query) {
         setQuery("");
       } else {
-        setOpen(false);
-        event.currentTarget.blur();
+        collapseSearch();
       }
     }
   };
@@ -159,74 +212,128 @@ export function SidebarSearch({ onNavigate, inputRef }: SidebarSearchProps) {
 
   return (
     <div className="relative px-3 pb-1 pt-1" ref={rootRef}>
-      <div className="relative">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2.5 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-ink-mute"
+      {expanded ? (
+        <div className="search-reveal relative">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m16.5 16.5 4 4" />
+          </svg>
+          <label htmlFor={inputId} className="sr-only">
+            搜索对话、文件与资料集
+          </label>
+          <input
+            id={inputId}
+            ref={setInputRef}
+            type="search"
+            name="sidebar-search"
+            value={query}
+            autoFocus
+            // 只读直到用户主动操作：浏览器不会填充 readOnly 字段，这是唯一稳定的拦截点。
+            readOnly={!editable}
+            // Chrome 会无视 autocomplete="off"，把保存的邮箱/账号填进任何文本框；
+            // 这两个属性仍然保留，配合密码管理器忽略标记减少误填。
+            autoComplete="new-password"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            spellCheck={false}
+            placeholder="搜索对话 / 文件"
+            role="combobox"
+            aria-expanded={showPanel}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeId}
+            onPointerDown={() => setEditable(true)}
+            onChange={(event) => {
+              // 自动填充的 inputType 是 insertReplacementText；用户输入是 insertText、
+              // paste、deleteContentBackward 等。只丢弃前者，不影响正常输入。
+              const { inputType } = event.nativeEvent as InputEvent;
+              if (inputType === "insertReplacementText") {
+                setQuery("");
+                setOpen(false);
+                return;
+              }
+              userTyped.current = true;
+              setEditable(true);
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => {
+              setEditable(true);
+              setOpen(true);
+            }}
+            onBlur={() => {
+              // 延迟收起，给「点击结果」留出时间，否则 blur 先触发会把面板拆掉。
+              window.setTimeout(() => setOpen(false), 120);
+            }}
+            onKeyDown={(event) => {
+              // 键盘用户可能直接 Tab 进来打字，先解锁再处理导航键。
+              setEditable(true);
+              handleKeyDown(event);
+            }}
+            className="field h-10 w-full rounded-xl bg-paper-card/80 py-2 pl-9 pr-9 text-ui-sm"
+          />
+          <button
+            type="button"
+            aria-label="收起搜索"
+            onClick={collapseSearch}
+            className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-mute transition hover:bg-paper-deep hover:text-ink"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-label="搜索对话、文件与资料集"
+          aria-expanded={false}
+          onClick={() => {
+            setExpanded(true);
+            setEditable(true);
+            window.setTimeout(() => localInputRef.current?.focus(), 0);
+          }}
+          className="group flex h-10 w-full items-center gap-2.5 rounded-xl border border-transparent px-3 text-left text-ui-sm text-ink-mute transition duration-200 ease-out hover:border-ink-line hover:bg-paper-card/70 hover:text-ink"
         >
-          <circle cx="11" cy="11" r="7" />
-          <path d="m16.5 16.5 4 4" />
-        </svg>
-        <label htmlFor={inputId} className="sr-only">
-          搜索对话、文件与资料集
-        </label>
-        <input
-          id={inputId}
-          ref={setInputRef}
-          type="search"
-          name="sidebar-search"
-          value={query}
-          // 只读直到用户主动操作：浏览器不会填充 readOnly 字段，这是唯一稳定的拦截点。
-          readOnly={!editable}
-          // Chrome 会无视 autocomplete="off"，把保存的邮箱/账号填进任何文本框；
-          // 这两个属性仍然保留，配合密码管理器忽略标记减少误填。
-          autoComplete="new-password"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          spellCheck={false}
-          placeholder="搜索对话 / 文件"
-          role="combobox"
-          aria-expanded={showPanel}
-          aria-controls={listboxId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeId}
-          onPointerDown={() => setEditable(true)}
-          onChange={(event) => {
-            // 自动填充的 inputType 是 insertReplacementText；用户输入是 insertText、
-            // paste、deleteContentBackward 等。只丢弃前者，不影响正常输入。
-            const { inputType } = event.nativeEvent as InputEvent;
-            if (inputType === "insertReplacementText") {
-              setQuery("");
-              setOpen(false);
-              return;
-            }
-            userTyped.current = true;
-            setEditable(true);
-            setQuery(event.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => {
-            setEditable(true);
-            setOpen(true);
-          }}
-          onBlur={() => {
-            // 延迟收起，给「点击结果」留出时间，否则 blur 先触发会把面板拆掉。
-            window.setTimeout(() => setOpen(false), 120);
-          }}
-          onKeyDown={(event) => {
-            // 键盘用户可能直接 Tab 进来打字，先解锁再处理导航键。
-            setEditable(true);
-            handleKeyDown(event);
-          }}
-          className="field w-full py-1.5 pl-8 pr-2 text-ui-sm"
-        />
-      </div>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m16.5 16.5 4 4" />
+          </svg>
+          <span className="min-w-0 flex-1 truncate">搜索对话、文件</span>
+          <span
+            aria-hidden="true"
+            className="rounded-md border border-ink-line px-1.5 py-0.5 font-mono text-ui-2xs text-ink-mute"
+          >
+            Ctrl K
+          </span>
+        </button>
+      )}
 
       {showPanel ? (
         <div className="search-results absolute left-2 right-2 top-full z-30 mt-1 overflow-hidden rounded-xl border border-ink-line bg-paper shadow-card">

@@ -1,3 +1,5 @@
+"""回收站接口：列表、恢复与彻底删除。"""
+
 import uuid
 
 from fastapi import APIRouter, Depends, Response

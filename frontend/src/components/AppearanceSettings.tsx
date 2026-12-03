@@ -1,3 +1,5 @@
+/** 外观设置：主题与字号。 */
+
 import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_MAX,

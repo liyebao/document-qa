@@ -1,3 +1,5 @@
+/** 设置页：外观、显示名与运行信息。 */
+
 import { AppearanceSettings } from "../components/AppearanceSettings";
 import { DisplayNameSettings } from "../components/DisplayNameSettings";
 import { useAppPreferences } from "../lib/preferences";

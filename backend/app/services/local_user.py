@@ -1,3 +1,5 @@
+"""单用户模式下的本地用户解析。"""
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session

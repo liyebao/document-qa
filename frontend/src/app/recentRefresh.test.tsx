@@ -1,3 +1,5 @@
+/** 单元测试：会话变更后的列表刷新。 */
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

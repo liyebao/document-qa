@@ -1,3 +1,5 @@
+"""数据库会话工厂与请求级 get_db。"""
+
 from collections.abc import Generator
 
 from sqlalchemy import create_engine

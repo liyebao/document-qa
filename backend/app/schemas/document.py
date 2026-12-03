@@ -1,3 +1,5 @@
+"""文件的请求/响应结构（含预览片段）。"""
+
 import uuid
 from datetime import datetime
 
@@ -14,6 +16,12 @@ class DocumentOut(BaseModel):
     checksum: str
     version: int
     status: str
+    progress: int = 0
+    progress_stage: str | None = None
+    reindex_status: str | None = None
+    reindex_progress: int = 0
+    reindex_progress_stage: str | None = None
+    reindex_error: str | None = None
     failure_reason: str | None
     source_type: str
     source_url: str | None

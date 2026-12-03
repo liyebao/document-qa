@@ -1,3 +1,5 @@
+"""单元测试：BM25 打分与切词。"""
+
 from app.services.retrieval.bm25 import bm25_score
 from app.services.retrieval.tokenizer import tokenize
 

@@ -1,3 +1,5 @@
+/** 检索过程的一句话摘要。 */
+
 import type { RetrievalTraceData } from "../api/types";
 
 /** 检索过程的一句话摘要，用于回答上方的折叠入口。 */

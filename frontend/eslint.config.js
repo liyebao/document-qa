@@ -1,3 +1,5 @@
+/** ESLint 配置：TypeScript + React Hooks 规则。 */
+
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";

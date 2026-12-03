@@ -1,3 +1,5 @@
+"""chunk 表：文件切片、序号、检索文本与向量。"""
+
 import uuid
 from datetime import datetime
 
