@@ -18,6 +18,7 @@ import type { ConversationDetail, DocumentItem, Message } from "../api/types";
 import { ChatMessage } from "../components/ChatMessage";
 import { ChatModelPicker } from "../components/ChatModelPicker";
 import { DeleteMessageDialog } from "../components/DeleteMessageDialog";
+import { FishLoader } from "../components/FishLoader";
 import { RetrievalTrace } from "../components/RetrievalTrace";
 import { ScopePicker } from "../components/ScopePicker";
 import {
@@ -502,16 +503,8 @@ export function ConversationPage() {
                   <RetrievalTrace trace={answer.trace} />
                 </div>
               ) : null}
-              <span className="flex gap-1" aria-hidden="true">
-                {[0, 1, 2].map((index) => (
-                  <span
-                    key={index}
-                    className="size-1.5 animate-blink rounded-full bg-accent"
-                    style={{ animationDelay: `${index * 160}ms` }}
-                  />
-                ))}
-              </span>
-              正在检索资料并生成回答…
+              <FishLoader />
+              <span>正在检索资料并生成回答…</span>
             </div>
           )}
         </div>
