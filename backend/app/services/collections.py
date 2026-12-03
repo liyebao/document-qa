@@ -173,10 +173,17 @@ def prepare_reindex(
                 "按文件重建不能更换 Embedding 模型，请改用全量重建",
                 422,
             )
-    if not _reindex_chunks(db, collection.id, selected):
+    documents = _reindex_target_documents(db, collection.id, selected)
+    if not documents or not _reindex_chunks(db, collection.id, selected):
         raise AppError(
             "REINDEX_EMPTY", "当前资料集没有可重建索引的片段，请先上传并处理文件", 409
         )
+    # 入队前先把目标文件标成排队，前端刷新后立刻能看到各自的等待进度。
+    for document in documents:
+        document.reindex_status = "queued"
+        document.reindex_progress = 0
+        document.reindex_progress_stage = "排队等待"
+        document.reindex_error = None
 
     claimed = db.execute(
         update(Collection)
@@ -486,6 +493,26 @@ def mark_stale_reindexes_failed() -> int:
     """启动时把上次进程中断遗留的 running 状态标记为失败，允许重新发起。"""
     db = SessionLocal()
     try:
+        running_ids = list(
+            db.scalars(
+                select(Collection.id).where(
+                    Collection.reindex_status == REINDEX_STATUS_RUNNING
+                )
+            ).all()
+        )
+        if running_ids:
+            db.execute(
+                update(Document)
+                .where(
+                    Document.collection_id.in_(running_ids),
+                    Document.reindex_status.in_(("queued", "running")),
+                )
+                .values(
+                    reindex_status="failed",
+                    reindex_progress_stage="重建中断",
+                    reindex_error="服务重启导致重建中断，请重新发起重建索引",
+                )
+            )
         result = db.execute(
             update(Collection)
             .where(Collection.reindex_status == REINDEX_STATUS_RUNNING)

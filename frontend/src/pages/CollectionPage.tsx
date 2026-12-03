@@ -361,6 +361,8 @@ export function CollectionPage() {
       const result = await reindexCollection(collectionId, undefined, documentIds);
       setCollection(result);
       setSelectedDocumentIds([]);
+      // 立即拉一次文件，避免轮询间隔内文件行短暂没有各自的排队进度。
+      await refreshDocuments();
       notifyReindexStarted({
         collectionId: result.id,
         collectionName: result.name,
