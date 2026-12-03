@@ -12,12 +12,18 @@ from app.core.errors import AppError
 from app.db.session import SessionLocal
 from app.models.chunk import Chunk
 from app.models.collection import (
+    REINDEX_STATUS_CANCELED,
+    REINDEX_STATUS_CANCELING,
     REINDEX_STATUS_FAILED,
     REINDEX_STATUS_RUNNING,
     REINDEX_STATUS_SUCCEEDED,
     Collection,
 )
-from app.models.document import DOCUMENT_STATUS_READY, Document
+from app.models.document import (
+    DOCUMENT_STATUS_PROCESSING,
+    DOCUMENT_STATUS_READY,
+    Document,
+)
 from app.models.user import User
 from app.schemas.collection import CollectionSummary
 from app.services import embeddings, locks, model_provider
@@ -27,8 +33,11 @@ logger = logging.getLogger(__name__)
 
 
 def list_collections(db: Session, user: User) -> list[CollectionSummary]:
+    processing_count = func.count(Document.id).filter(
+        Document.status == DOCUMENT_STATUS_PROCESSING
+    )
     stmt = (
-        select(Collection, func.count(Document.id))
+        select(Collection, func.count(Document.id), processing_count)
         .outerjoin(
             Document,
             and_(
@@ -57,10 +66,12 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
             reindex_chunk_count=collection.reindex_chunk_count,
             reindex_progress=collection.reindex_progress,
             reindex_progress_stage=collection.reindex_progress_stage,
+            reindex_progress_file=collection.reindex_progress_file,
             created_at=collection.created_at,
             document_count=count,
+            processing_count=processing,
         )
-        for collection, count in db.execute(stmt).all()
+        for collection, count, processing in db.execute(stmt).all()
     ]
 
 
@@ -148,6 +159,17 @@ def _validate_reindex_targets(
         )
 
 
+def cancel_reindex(db: Session, collection: Collection) -> Collection:
+    """请求停止重建：置为 canceling，worker 在下一个文件边界收尾。"""
+    if collection.reindex_status != REINDEX_STATUS_RUNNING:
+        raise AppError("REINDEX_NOT_RUNNING", "当前没有正在进行的重建任务", 409)
+    collection.reindex_status = REINDEX_STATUS_CANCELING
+    collection.reindex_progress_stage = "正在停止…"
+    db.commit()
+    db.refresh(collection)
+    return collection
+
+
 def prepare_reindex(
     db: Session,
     collection: Collection,
@@ -202,6 +224,7 @@ def prepare_reindex(
             reindex_chunk_count=None,
             reindex_progress=0,
             reindex_progress_stage="排队等待",
+            reindex_progress_file=None,
         )
     )
     if (claimed.rowcount or 0) != 1:
@@ -352,6 +375,14 @@ def _reindex_locked(
 
     total_chunks = 0
     for index, document in enumerate(documents):
+        # 取消是协作式的：只在文件边界检查，当前文件会跑完，避免半份文件写一半向量。
+        db.refresh(collection)
+        if collection.reindex_status == REINDEX_STATUS_CANCELING:
+            _cancel_remaining_documents(db, collection, documents[index:])
+            return collection, total_chunks
+        # 先把当前文件名挂到资料集上：on_progress 里会 commit，前端刷新就能看到。
+        collection.reindex_progress_file = document.filename
+        _set_document_reindex(db, document, 5, "处理中", status="processing")
         if on_progress is not None:
             on_progress(
                 int(5 + 90 * index / len(documents)),
@@ -406,6 +437,20 @@ def reindex_collection(
     return _reindex_locked(db, collection, provider_key, document_ids=document_ids)
 
 
+def _cancel_remaining_documents(
+    db: Session, collection: Collection, remaining: list[Document]
+) -> None:
+    """把还没轮到的文件标为已停止，并让资料集回到 canceled。"""
+    for document in remaining:
+        document.reindex_status = "canceled"
+        document.reindex_progress_stage = "已停止"
+    collection.reindex_status = REINDEX_STATUS_CANCELED
+    collection.reindex_progress_stage = "已停止"
+    collection.reindex_progress_file = None
+    collection.reindex_finished_at = datetime.now(UTC)
+    db.commit()
+
+
 def _mark_reindex_failed(
     db: Session, collection_id: uuid.UUID, error: Exception
 ) -> None:
@@ -451,6 +496,24 @@ def run_reindex(
                 collection = db.get(Collection, collection_id)
                 if collection is None:
                     return
+                # 排队期间用户已经点了停止：不要再把它重置成 running。
+                if collection.reindex_status in (
+                    REINDEX_STATUS_CANCELING,
+                    REINDEX_STATUS_CANCELED,
+                ):
+                    _cancel_remaining_documents(
+                        db,
+                        collection,
+                        list(
+                            db.scalars(
+                                select(Document).where(
+                                    Document.collection_id == collection.id,
+                                    Document.reindex_status.in_(("queued", "running")),
+                                )
+                            ).all()
+                        ),
+                    )
+                    return
                 # 可能是第一次执行，也可能是重启/失败后的队列重试：统一重置为 running。
                 collection.reindex_status = REINDEX_STATUS_RUNNING
                 collection.reindex_started_at = datetime.now(UTC)
@@ -459,6 +522,7 @@ def run_reindex(
                 collection.reindex_chunk_count = None
                 collection.reindex_progress = 5
                 collection.reindex_progress_stage = "准备重建"
+                collection.reindex_progress_file = None
                 db.commit()
 
                 def on_progress(value: int, stage: str) -> None:
@@ -473,12 +537,17 @@ def run_reindex(
                     on_progress=on_progress,
                     document_ids=document_ids,
                 )
+                if collection.reindex_status == REINDEX_STATUS_CANCELED:
+                    # 取消流程已在 _reindex_locked 里落库，这里不能再改成成功。
+                    db.commit()
+                    return
                 collection.reindex_status = REINDEX_STATUS_SUCCEEDED
                 collection.reindex_finished_at = datetime.now(UTC)
                 collection.reindex_error = None
                 collection.reindex_chunk_count = count
                 collection.reindex_progress = 100
                 collection.reindex_progress_stage = "重建完成"
+                collection.reindex_progress_file = None
                 db.commit()
             except Exception as error:
                 db.rollback()

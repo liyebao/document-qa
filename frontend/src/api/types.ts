@@ -59,7 +59,13 @@ export interface ConnectionTestResult {
   message: string;
 }
 
-export type ReindexStatus = "idle" | "running" | "succeeded" | "failed";
+export type ReindexStatus =
+  | "idle"
+  | "running"
+  | "canceling"
+  | "canceled"
+  | "succeeded"
+  | "failed";
 
 export interface CollectionOut {
   id: string;
@@ -75,11 +81,15 @@ export interface CollectionOut {
   reindex_chunk_count: number | null;
   reindex_progress: number;
   reindex_progress_stage: string | null;
+  /** 重建索引时正在处理的文件名。 */
+  reindex_progress_file?: string | null;
   created_at: string;
 }
 
 export interface CollectionSummary extends CollectionOut {
   document_count: number;
+  /** 正在解析/入库的文件数，列表页用来显示「N 份入库中」。 */
+  processing_count?: number;
 }
 
 export interface DocumentItem {

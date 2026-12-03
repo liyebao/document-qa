@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -40,6 +40,32 @@ EXPANSION_QUERY_INDEX = -1
 REFERENCE_QUERY_INDEX = -2
 EXPANSION_SNIPPET_CHARS = 400
 EXPANSION_SOURCE_LIMIT = 3
+
+# 展位号、编号这类短 token 在向量召回里权重很低；单独做精确召回。
+_CODE_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])([A-Za-z])\s*-?\s*(\d{1,3})(?![0-9])"
+)
+
+
+def _code_variants(query: str) -> list[str]:
+    variants: list[str] = []
+    for match in _CODE_PATTERN.finditer(query):
+        letter = match.group(1).upper()
+        digits = match.group(2)
+        for code in (f"{letter}{digits}", f"{letter}{digits.zfill(2)}"):
+            if code not in variants:
+                variants.append(code)
+    return variants
+
+
+def _contains_code(text: str, code: str) -> bool:
+    return bool(
+        re.search(
+            rf"(?<![A-Za-z0-9]){re.escape(code)}(?![0-9])",
+            text,
+            re.IGNORECASE,
+        )
+    )
 
 
 @dataclass
@@ -203,6 +229,8 @@ class DocumentQAAgent:
         self.evidence: list[EvidenceItem] = []
         self.traces: list[SearchTrace] = []
         self._ranked_lists: list[list[uuid.UUID]] = []
+        # 关键词路排名靠前的片段：噪声过滤不能把这些文档一起丢掉。
+        self._keyword_top: set[uuid.UUID] = set()
         self._chunks: dict[uuid.UUID, tuple[Chunk, Document]] = {}
         self._chunk_queries: dict[uuid.UUID, set[int]] = {}
         # 判证结果按片段累积，多轮选择时只对新增候选调用模型。
@@ -264,6 +292,46 @@ class DocumentQAAgent:
             document_ids=self.document_ids,
         )
 
+    def _exact_code_candidates(self, query: str) -> list[uuid.UUID]:
+        """对查询中的短编号做精确召回，避免 A40/C10/D01 被长文本淹没。"""
+        codes = _code_variants(query)
+        if not codes:
+            return []
+        settings = get_settings()
+        conditions = [
+            Document.collection_id == self.collection.id,
+            Document.status == DOCUMENT_STATUS_READY,
+            Document.deleted_at.is_(None),
+            Document.is_enabled.is_(True),
+            Document.is_current.is_(True),
+            or_(*[Chunk.search_text.ilike(f"%{code}%") for code in codes]),
+        ]
+        if self.document_ids is not None:
+            conditions.append(Document.id.in_(self.document_ids))
+        rows = self.db.execute(
+            select(Chunk.id, Chunk.text)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(*conditions)
+            .limit(settings.retrieval_candidates * 4)
+        ).all()
+        matched: list[uuid.UUID] = []
+        table_matched: list[uuid.UUID] = []
+        for chunk_id, text in rows:
+            if not any(_contains_code(text or "", code) for code in codes):
+                continue
+            matched.append(chunk_id)
+            # 展位号多在表格首列：`| C10 | ...`。优先这些行，避免代码示例里的 D01 污染。
+            if any(
+                re.search(
+                    rf"\|\s*{re.escape(code)}\s*\|",
+                    text or "",
+                    re.IGNORECASE,
+                )
+                for code in codes
+            ):
+                table_matched.append(chunk_id)
+        return (table_matched or matched)[: settings.retrieval_candidates]
+
     def search_documents(self, query: str, *, query_index: int = 0) -> list[uuid.UUID]:
         settings = get_settings()
         mode = settings.retrieval_mode
@@ -274,6 +342,13 @@ class DocumentQAAgent:
             vector_candidates = self._vector_candidates(query)
         if mode != "vector":
             keyword_candidates = self._keyword_candidates(query)
+            exact_candidates = self._exact_code_candidates(query)
+            if exact_candidates:
+                keyword_candidates = list(
+                    dict.fromkeys([*exact_candidates, *keyword_candidates])
+                )
+        if keyword_candidates:
+            self._keyword_top.update(keyword_candidates[:5])
         ranked_lists = [
             candidates
             for candidates in (vector_candidates, keyword_candidates)
@@ -399,6 +474,8 @@ class DocumentQAAgent:
                 seen_fingerprints[fingerprint] = item
             evidence.append(item)
         self.evidence = evidence
+        # 统计类问题（存活率、合计、页数）不一定触发整篇补证，证据定下来后统一采集。
+        self._collect_table_stats([item.document.id for item in evidence])
         return evidence
 
     def _apply_rerank(
@@ -459,6 +536,11 @@ class DocumentQAAgent:
             for document_id, score in best_by_document.items()
             if score < floor
         }
+        # 关键词强命中的文档豁免：中文问题问英文/专有名词时，向量分低但字面确实命中。
+        for chunk_id in self._keyword_top:
+            entry = self._chunks.get(chunk_id)
+            if entry is not None:
+                dropped.discard(entry[1].id)
         if not dropped:
             return candidates
         kept = [
@@ -714,7 +796,48 @@ class DocumentQAAgent:
             if note:
                 self.table_stats[document.id] = note
 
-    def ensure_document_coverage(self, max_documents: int = 4) -> int:
+    def ensure_type_coverage(self, question: str, limit: int = 2) -> int:
+        """问题提到「论文/课件/表格」时，把对应格式文件的代表片段补进证据。
+
+        中文泛称常常和原文语言对不上（问「论文」，文件是英文 PDF），
+        只靠向量检索会漏掉；按格式兜底能保证模型至少看到那份文件。
+        """
+        hints = query_intent.document_type_hints(question)
+        if not hints:
+            return 0
+        covered = {item.document.format for item in self.evidence}
+        missing = [fmt for fmt in hints if fmt not in covered]
+        if not missing:
+            return 0
+        rows = full_doc.fetch_spread_chunks(
+            self.db,
+            collection_id=self.collection.id,
+            limit=limit,
+            per_document=limit,
+            document_ids=self.document_ids,
+            formats=missing,
+        )
+        added = 0
+        for chunk, document in rows:
+            if chunk.id in {item.chunk.id for item in self.evidence}:
+                continue
+            self._chunks[chunk.id] = (chunk, document)
+            self._chunk_queries.setdefault(chunk.id, set()).add(EXPANSION_QUERY_INDEX)
+            self.evidence.append(
+                EvidenceItem(
+                    index=len(self.evidence) + 1,
+                    chunk=chunk,
+                    document=document,
+                    rrf_score=0.0,
+                    query_indices={EXPANSION_QUERY_INDEX},
+                )
+            )
+            added += 1
+            if added >= limit:
+                break
+        return added
+
+    def ensure_document_coverage(self, max_documents: int = 6) -> int:
         """总结类问题给每份资料补一条代表片段，避免只答到排名第一的文件。"""
         covered = {item.document.id for item in self.evidence}
         rows = full_doc.fetch_spread_chunks(

@@ -94,5 +94,5 @@ def test_system_prompt_requires_answer_template() -> None:
     assert "补充说明" in SYSTEM_PROMPT
     assert "以上信息来自" in SYSTEM_PROMPT
     assert "当前资料无法确认" in SYSTEM_PROMPT
-    assert "禁止出现「片段」" in SYSTEM_PROMPT
+    assert "不出现「片段」" in SYSTEM_PROMPT
     assert "关联问题" in SYSTEM_PROMPT

@@ -130,6 +130,32 @@ export function CollectionsPage() {
     void load();
   }, []);
 
+  // 有资料集在入库或重建时轮询列表，卡片上的状态标记才会自己更新。
+  const hasActiveJobs = items.some(
+    (item) => item.reindex_status === "running" || (item.processing_count ?? 0) > 0,
+  );
+
+  useEffect(() => {
+    if (!hasActiveJobs) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await listCollections();
+        if (!cancelled) {
+          setItems(next);
+        }
+      } catch {
+        // 轮询失败不打断，下一轮再试。
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [hasActiveJobs]);
+
   useEffect(() => {
     if (!createOpen) {
       return;
@@ -571,6 +597,23 @@ export function CollectionsPage() {
                     <FolderIcon />
                   </span>
                   <div className="flex items-center gap-3">
+                    {item.reindex_status === "running" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-wash px-2 py-0.5 text-[0.625rem] font-medium text-accent">
+                        <span
+                          className="size-1.5 animate-blink rounded-full bg-accent"
+                          aria-hidden="true"
+                        />
+                        重建中 {Math.round(item.reindex_progress)}%
+                      </span>
+                    ) : (item.processing_count ?? 0) > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-ochre-wash px-2 py-0.5 text-[0.625rem] font-medium text-ochre">
+                        <span
+                          className="size-1.5 animate-blink rounded-full bg-ochre"
+                          aria-hidden="true"
+                        />
+                        {item.processing_count} 份入库中
+                      </span>
+                    ) : null}
                     <span className="font-mono text-[0.625rem] tracking-[0.14em] text-ink-mute">
                       {String(index + 1).padStart(2, "0")}
                     </span>

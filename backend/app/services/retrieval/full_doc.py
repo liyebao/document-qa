@@ -39,6 +39,7 @@ def fetch_spread_chunks(
     limit: int = 6,
     per_document: int = 2,
     document_ids: list[uuid.UUID] | None = None,
+    formats: list[str] | None = None,
 ) -> list[tuple[Chunk, Document]]:
     """检索为空时按文件分散取片段：总结类问题至少能读到每份资料的开头。
 
@@ -53,6 +54,8 @@ def fetch_spread_chunks(
     ]
     if document_ids is not None:
         conditions.append(Document.id.in_(document_ids))
+    if formats:
+        conditions.append(Document.format.in_(formats))
     documents = list(
         db.scalars(
             select(Document)

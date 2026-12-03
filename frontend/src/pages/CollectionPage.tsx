@@ -3,6 +3,7 @@
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  cancelReindex,
   createConversation,
   getCollection,
   listConversations,
@@ -121,7 +122,10 @@ export function CollectionPage() {
     };
   }, [collectionId, loadAll]);
 
-  const reindexing = reindexPending || collection?.reindex_status === "running";
+  const reindexing =
+    reindexPending ||
+    collection?.reindex_status === "running" ||
+    collection?.reindex_status === "canceling";
 
   // 文件被删除或转为处理中后，不再保留在重建选择里。
   useEffect(() => {
@@ -154,7 +158,11 @@ export function CollectionPage() {
 
   // 重建索引在后台跑：轮询状态，离开再回来也能接上。组件卸载只停轮询，不会取消任务。
   useEffect(() => {
-    if (!collectionId || collection?.reindex_status !== "running") {
+    if (
+      !collectionId ||
+      (collection?.reindex_status !== "running" &&
+        collection?.reindex_status !== "canceling")
+    ) {
       return;
     }
     let cancelled = false;
@@ -171,7 +179,13 @@ export function CollectionPage() {
           return;
         }
         setCollection(next);
-        if (next.reindex_status === "running") {
+        if (
+          next.reindex_status === "running" ||
+          next.reindex_status === "canceling"
+        ) {
+          // 文件状态也在变（排队 → 处理中 → 已完成），与进度一起刷新，
+          // 否则做完的文件会一直停在「处理中」。
+          void refreshDocuments();
           return;
         }
         // 先落地完成提示，再刷新文件状态：setCollection 会触发 effect 清理，
@@ -183,6 +197,9 @@ export function CollectionPage() {
           setError(null);
         } else if (next.reindex_status === "failed") {
           setError(next.reindex_error ?? "重建索引失败，请稍后重试。");
+        } else if (next.reindex_status === "canceled") {
+          setNotice("重建已停止：已完成文件保留新索引，未处理的文件保持不变。");
+          setError(null);
         }
         void refreshDocuments();
       } catch {
@@ -345,6 +362,19 @@ export function CollectionPage() {
     }
   }
 
+  async function handleCancelReindex() {
+    if (!collection) {
+      return;
+    }
+    try {
+      const next = await cancelReindex(collection.id);
+      setCollection(next);
+      setNotice("已请求停止：当前文件处理完即停止，已完成的文件保留新索引。");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   async function handleReindex(documentIds?: string[]) {
     const target = documentIds?.length ? `选中的 ${documentIds.length} 份文件` : "整个资料集";
     if (
@@ -455,9 +485,29 @@ export function CollectionPage() {
           aria-live="polite"
           className="rounded-xl border border-accent/20 bg-accent-wash px-4 py-3 text-sm leading-relaxed text-accent"
         >
-          <p>
-            正在重建索引：文件暂时显示为「处理中」，离开页面不会中断，完成后会提醒。
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p>
+              {collection?.reindex_status === "canceling"
+                ? "正在停止重建：当前文件处理完即停止，已完成的文件保留新索引。"
+                : "正在重建索引：文件暂时显示为「处理中」，离开页面不会中断，完成后会提醒。"}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleCancelReindex()}
+              disabled={collection?.reindex_status === "canceling"}
+              className="btn-ghost h-8 shrink-0 px-3 text-xs"
+            >
+              {collection?.reindex_status === "canceling" ? "正在停止…" : "停止重建"}
+            </button>
+          </div>
+          {collection?.reindex_progress_file ? (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-accent/90">
+              <span className="shrink-0 font-medium">当前文件</span>
+              <span className="truncate font-mono">
+                {collection.reindex_progress_file}
+              </span>
+            </p>
+          ) : null}
           <ProgressMeter
             value={collection?.reindex_progress ?? 0}
             stage={collection?.reindex_progress_stage ?? "等待重建"}

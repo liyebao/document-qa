@@ -42,11 +42,14 @@ class CollectionOut(BaseModel):
     reindex_chunk_count: int | None = None
     reindex_progress: int = 0
     reindex_progress_stage: str | None = None
+    reindex_progress_file: str | None = None
     created_at: datetime
 
 
 class CollectionSummary(CollectionOut):
     document_count: int = 0
+    # 正在解析/入库的文件数：列表页据此显示「N 份入库中」。
+    processing_count: int = 0
 
 
 class CollectionReindexRequest(BaseModel):

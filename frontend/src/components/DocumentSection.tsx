@@ -298,8 +298,16 @@ export function DocumentSection({
           aria-busy={reindexing}
         >
           {visibleDocuments.map((document) => {
+            // 只有真正在排队或处理中的文件才显示「处理中」；已重建完的文件立刻回到「就绪」。
+            const reindexState = reindexing ? document.reindex_status : null;
+            const reindexActive =
+              reindexState === "queued" ||
+              reindexState === "running" ||
+              reindexState === "processing";
             const status =
-              reindexing && document.status === "ready" ? "processing" : document.status;
+              reindexActive && document.status === "ready"
+                ? "processing"
+                : document.status;
             const progress = Math.max(0, Math.min(100, document.progress ?? 0));
             const showProgress = document.status === "processing";
             const reindexProgress = Math.max(
@@ -307,9 +315,8 @@ export function DocumentSection({
               Math.min(100, document.reindex_progress ?? 0),
             );
             const showReindexProgress =
-              reindexing &&
               document.status === "ready" &&
-              document.reindex_status !== null;
+              (reindexActive || reindexState === "failed");
             return (
             <li
               key={document.id}
@@ -346,6 +353,11 @@ export function DocumentSection({
                       status={status}
                       failureReason={document.failure_reason}
                     />
+                    {reindexState === "succeeded" ? (
+                      <span className="rounded-md bg-jade-wash px-1.5 py-0.5 text-[0.6875rem] font-medium text-jade">
+                        已更新
+                      </span>
+                    ) : null}
                     <span>版本 {document.version}</span>
                     {!document.is_enabled && <span>已停用</span>}
                     {document.status === "failed" && document.failure_reason && (

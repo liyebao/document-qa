@@ -143,6 +143,7 @@ def test_non_streaming_answer_prompt_uses_long_term_display_name(monkeypatch) ->
         search_planned_queries=lambda *_args: None,
         select_evidence=lambda **_kwargs: None,
             ensure_document_coverage=lambda **_kwargs: 0,
+            ensure_type_coverage=lambda *_args, **_kwargs: 0,
             ensure_evidence_fallback=lambda **_kwargs: 0,
         fill_missing_references=lambda *_args: None,
         coverage=lambda _count: [True],

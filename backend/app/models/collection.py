@@ -12,6 +12,9 @@ REINDEX_STATUS_IDLE = "idle"
 REINDEX_STATUS_RUNNING = "running"
 REINDEX_STATUS_SUCCEEDED = "succeeded"
 REINDEX_STATUS_FAILED = "failed"
+# 用户点「停止重建」后的中间态：worker 在文件边界看到它才真正收尾。
+REINDEX_STATUS_CANCELING = "canceling"
+REINDEX_STATUS_CANCELED = "canceled"
 
 
 class Collection(Base):
@@ -38,6 +41,7 @@ class Collection(Base):
         Integer, default=0, server_default=text("0")
     )
     reindex_progress_stage: Mapped[str | None] = mapped_column(String(32))
+    reindex_progress_file: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

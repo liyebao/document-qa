@@ -6,11 +6,26 @@ from types import SimpleNamespace
 from app.models.chunk import Chunk
 from app.models.collection import Collection
 from app.models.document import Document
-from app.services.agent import DocumentQAAgent
+from app.services.agent import DocumentQAAgent, _code_variants, _contains_code
 from app.services.agent_tools import _expand_evidence
 from app.services.retrieval.diversity import mmr_select
 from app.services.retrieval.expansion import build_expansion_prompt, parse_terms
 from app.services.retrieval.judgement import build_judge_prompt, parse_keep_indices
+
+
+def test_code_variants_normalize_single_digit_booth_numbers() -> None:
+    assert _code_variants("A40、C10、D1、D4、E1") == [
+        "A40",
+        "C10",
+        "D1",
+        "D01",
+        "D4",
+        "D04",
+        "E1",
+        "E01",
+    ]
+    assert _contains_code("| D01 | 潮州三环 |", "D01")
+    assert not _contains_code("| E16 | 东莞惠多多 |", "E1")
 
 
 def _settings(**overrides) -> SimpleNamespace:

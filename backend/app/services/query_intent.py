@@ -204,6 +204,22 @@ _SUMMARY_PATTERN = re.compile(
 )
 
 
+_TYPE_HINTS = {
+    "pdf": re.compile(r"论文|文章|paper|学术|白皮书|报告"),
+    "pptx": re.compile(r"课件|幻灯片|演示文稿|ppt|slide"),
+    "xlsx": re.compile(r"表格|统计表|报表|excel|工作表"),
+    "csv": re.compile(r"表格|统计表|报表|csv"),
+    "epub": re.compile(r"电子书|小说|epub"),
+    "docx": re.compile(r"文档|word"),
+}
+
+
+def document_type_hints(question: str) -> list[str]:
+    """用户用「论文/课件/表格」等泛称时，返回可能对应的文件格式。"""
+    text = normalize_text(question)
+    return [fmt for fmt, pattern in _TYPE_HINTS.items() if pattern.search(text)]
+
+
 def is_summary_question(question: str) -> bool:
     """总结/结论类问题：需要先给结论，而不是按文件逐段复述。"""
     return bool(_SUMMARY_PATTERN.search(normalize_text(question)))

@@ -164,10 +164,10 @@ describe("page sections", () => {
     expect(html).toContain("导入链接");
   });
 
-  it("shows ready files as processing while reindexing", () => {
+  it("shows queued files as processing while reindexing", () => {
     const html = renderToStaticMarkup(
       <DocumentSection
-        documents={[DOCUMENT]}
+        documents={[{ ...DOCUMENT, reindex_status: "queued" }]}
         uploading={false}
         importing={false}
         reindexing
@@ -189,6 +189,33 @@ describe("page sections", () => {
 
     expect(html).toContain("处理中");
     expect(html).not.toContain("可检索");
+  });
+
+  it("keeps files that are not part of the reindex out of the processing state", () => {
+    const html = renderToStaticMarkup(
+      <DocumentSection
+        documents={[{ ...DOCUMENT, reindex_status: null }]}
+        uploading={false}
+        importing={false}
+        reindexing
+        selectedIds={[]}
+        onToggleSelect={noop}
+        onToggleAll={noop}
+        onClearSelection={noop}
+        onReindexSelected={noop}
+        onReindexOne={noop}
+        onUpload={noop}
+        onCreateText={noopAsync}
+        onImportUrl={noopAsync}
+        onReplace={noop}
+        onToggle={noop}
+        onRetry={noop}
+        onDelete={noop}
+      />,
+    );
+
+    expect(html).toContain("可检索");
+    expect(html).not.toContain("处理中");
   });
 
   it("renders provider editor and saved configuration", () => {

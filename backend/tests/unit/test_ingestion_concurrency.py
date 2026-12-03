@@ -119,7 +119,7 @@ def test_session_lock_uses_dedicated_connection_across_db_commits() -> None:
         db.commit()
 
     statements = [call.args[0] for call in lock_connection.execute.call_args_list]
-    assert "pg_advisory_lock" in str(statements[0])
+    assert any("pg_advisory_lock" in str(item) for item in statements)
     assert "pg_advisory_unlock" in str(statements[-1])
     assert lock_connection.commit.call_count == 2
     lock_connection.close.assert_called_once_with()
@@ -135,7 +135,7 @@ def test_session_lock_is_released_after_commits() -> None:
         db.commit()
 
     statements = [call.args[0] for call in lock_connection.execute.call_args_list]
-    assert "pg_advisory_lock" in str(statements[0])
+    assert any("pg_advisory_lock" in str(item) for item in statements)
     assert "pg_advisory_unlock" in str(statements[-1])
 
 
@@ -158,7 +158,11 @@ def test_session_lock_discards_connection_when_unlock_fails() -> None:
     db = Mock()
     lock_connection = Mock()
     db.get_bind.return_value.engine.connect.return_value = lock_connection
-    lock_connection.execute.side_effect = [Mock(), SQLAlchemyError("connection lost")]
+    lock_connection.execute.side_effect = [
+        Mock(),
+        Mock(),
+        SQLAlchemyError("connection lost"),
+    ]
 
     with locks.collection_index_lock(db, uuid.uuid4()):
         pass

@@ -1,0 +1,14 @@
+{"collection": "文件类型评测", "question": "论文在 WMT 2014 英德翻译任务上达到多少 BLEU？", "must": ["28.4"], "must_not": ["无法确认"]}
+{"collection": "文件类型评测", "question": "titanic.csv 的存活率是多少？", "must": ["38.4"], "must_not": ["无法确认"]}
+{"collection": "文件类型评测", "question": "titanic.csv 里头等舱乘客有多少人？", "must": ["216"]}
+{"collection": "文件类型评测", "question": "sample1.xlsx 的 Value 列合计是多少？", "must_any": ["19199461", "19,199,461", "1919.9 万"]}
+{"collection": "文件类型评测", "question": "验收要点.pptx 一共几页？", "must_any": ["3 页", "共 3 页", "三页"]}
+{"collection": "文件类型评测", "question": "验收要点.pptx 里审计日志要保留多久？", "must": ["365"]}
+{"collection": "文件类型评测", "question": "EPUB 那本书的主角叫什么名字？", "must": ["林舟"]}
+{"collection": "文件类型评测", "question": "2025 年诺贝尔文学奖得主是谁？", "must": ["无法确认"]}
+{"collection": "文件类型评测", "question": "论文和验收课件有没有关系？", "must_any": ["没有", "无关"], "must_not": ["资料中没有论文"]}
+{"collection": "文件类型评测", "question": "这个怎么样？", "must_any": ["不明确", "具体", "补充"]}
+{"collection": "文件类型评测", "question": "这些文件分别是什么类型、讲什么？", "must": ["titanic.csv", "验收要点.pptx", "attention.pdf"]}
+{"collection": "cs2", "question": "有多少家参会企业？", "must": ["190"]}
+{"collection": "cs2", "question": "第7条", "must": ["基金会", "中医药"]}
+{"collection": "cs3", "question": "有多少单词？", "must": ["700"]}

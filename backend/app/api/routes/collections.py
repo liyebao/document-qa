@@ -92,6 +92,19 @@ def reindex_collection(
     return CollectionOut.model_validate(collection)
 
 
+@router.post(
+    "/{collection_id}/reindex/cancel",
+    response_model=CollectionOut,
+    status_code=202,
+)
+def cancel_reindex(
+    collection: Collection = Depends(require_collection),
+    db: Session = Depends(get_db),
+) -> CollectionOut:
+    """请求停止正在跑的重建任务；已完成的文件保留新索引。"""
+    return CollectionOut.model_validate(collections.cancel_reindex(db, collection))
+
+
 @router.get("/{collection_id}/conversations", response_model=list[ConversationOut])
 def list_conversations(
     collection: Collection = Depends(require_collection), db: Session = Depends(get_db)

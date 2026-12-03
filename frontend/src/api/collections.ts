@@ -48,6 +48,13 @@ export function reindexCollection(
   });
 }
 
+/** 请求停止正在跑的重建；worker 在当前文件结束后收尾。 */
+export function cancelReindex(id: string): Promise<CollectionOut> {
+  return request<CollectionOut>(`/collections/${id}/reindex/cancel`, {
+    method: "POST",
+  });
+}
+
 export function listConversations(collectionId: string): Promise<ConversationSummary[]> {
   return request<ConversationSummary[]>(`/collections/${collectionId}/conversations`);
 }
