@@ -231,8 +231,9 @@
     box-shadow: 0 0 0 3px rgb(var(--accent) / 0.09);
   }
 
-  .flow-field:has(:disabled)::after,
-  .flow-field:has(input:read-only)::after {
+  /* 只跟随真正的输入控件状态；发送按钮在空内容时 disabled，不应暂停流光。 */
+  .flow-field:has(input:disabled, textarea:disabled, select:disabled)::after,
+  .flow-field:has(input:read-only, textarea:read-only)::after {
     animation-play-state: paused;
     opacity: 0.35;
   }
