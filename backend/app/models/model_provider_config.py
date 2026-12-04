@@ -22,6 +22,9 @@ class ModelProviderConfig(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     provider_key: Mapped[str] = mapped_column(String(50))
+    # 自定义 OpenAI 兼容服务商：地址与显示名随配置保存；内置服务商为空。
+    display_name: Mapped[str | None] = mapped_column(String(100))
+    base_url: Mapped[str | None] = mapped_column(String(512))
     api_key_ciphertext: Mapped[str] = mapped_column(Text)
     key_version: Mapped[int] = mapped_column(Integer, default=1)
     embedding_model: Mapped[str] = mapped_column(String(120))

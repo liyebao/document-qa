@@ -64,7 +64,7 @@ export function SavedConfigList({ settings, testingId, onTest, onDelete }: Props
               >
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                    {provider?.label ?? config.provider_key}
+                    {config.display_name ?? provider?.label ?? config.provider_key}
                     <span className="rounded-md bg-paper px-2 py-1 text-xs text-ink-mute">
                       {config.key_masked}
                     </span>
@@ -104,7 +104,7 @@ export function SavedConfigList({ settings, testingId, onTest, onDelete }: Props
                   <button
                     type="button"
                     onClick={() =>
-                      onDelete(config.id, provider?.label ?? config.provider_key)
+                      onDelete(config.id, config.display_name ?? provider?.label ?? config.provider_key)
                     }
                     className="row-action hover:text-vermilion"
                   >

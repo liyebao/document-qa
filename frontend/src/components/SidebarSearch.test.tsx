@@ -53,7 +53,7 @@ describe("SidebarSearch", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("点击关闭按钮后恢复默认搜索入口", () => {
+  it("点击关闭按钮后恢复默认搜索入口", async () => {
     renderSearch();
     const trigger = container.querySelector<HTMLButtonElement>(
       'button[aria-label="搜索对话、文件与资料集"]',
@@ -65,6 +65,8 @@ describe("SidebarSearch", () => {
     );
     expect(close).not.toBeNull();
     act(() => close!.click());
+    // 收起有动画：输入框在过渡结束后才卸载。
+    await new Promise((resolve) => setTimeout(resolve, 600));
 
     expect(container.querySelector('input[type="search"]')).toBeNull();
     expect(

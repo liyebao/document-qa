@@ -150,7 +150,7 @@ def test_llm_judge_keeps_rrf_order_among_kept(monkeypatch) -> None:
         lambda: _settings(rerank_strategy="llm", diversity_enabled=False),
     )
     monkeypatch.setattr(
-        "app.services.agent.model_provider.get_provider_spec", lambda _key: object()
+        "app.services.agent.model_provider.spec_for_config", lambda _config: object()
     )
     monkeypatch.setattr("app.services.agent.read_secret", lambda *a, **k: "sk")
     monkeypatch.setattr(
@@ -198,7 +198,7 @@ def test_llm_judge_keeps_nothing_drops_all_candidates(monkeypatch) -> None:
         lambda: _settings(rerank_strategy="llm", diversity_enabled=False),
     )
     monkeypatch.setattr(
-        "app.services.agent.model_provider.get_provider_spec", lambda _key: object()
+        "app.services.agent.model_provider.spec_for_config", lambda _config: object()
     )
     monkeypatch.setattr("app.services.agent.read_secret", lambda *a, **k: "sk")
     monkeypatch.setattr(

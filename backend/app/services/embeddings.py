@@ -16,7 +16,7 @@ def embed_texts(
     """按批调用 Embedding 服务；密钥只在后端解密使用。"""
     if not texts:
         return []
-    spec = model_provider.get_provider_spec(config.provider_key)
+    spec = model_provider.spec_for_config(config)
     api_key = read_secret(config.api_key_ciphertext, config.key_version)
     # 不同服务商对单次 input 数量限制不同（如百炼 text-embedding-v4 仅 10 条），
     # 取全局批大小与服务商上限的较小值，避免大批文件处理到中途才失败。

@@ -294,7 +294,7 @@ def _chat(
     temperature: float = 0.2,
     max_tokens: int = 1200,
 ) -> str:
-    spec = model_provider.get_provider_spec(config.provider_key)
+    spec = model_provider.spec_for_config(config)
     api_key = read_secret(config.api_key_ciphertext, config.key_version)
     return model_provider.chat_completion(
         spec,
@@ -618,7 +618,7 @@ def stream_answer(
         yield {"event": "status", "data": {"stage": "answering"}}
         answer_start = time.perf_counter()
         try:
-            spec = model_provider.get_provider_spec(chat_config.provider_key)
+            spec = model_provider.spec_for_config(chat_config)
             api_key = read_secret(
                 chat_config.api_key_ciphertext, chat_config.key_version
             )

@@ -34,6 +34,7 @@ class ProviderInfo(BaseModel):
     chat_models: list[str]
     rerank_models: list[str] = []
     requires_api_key: bool = True
+    is_custom: bool = False
 
 
 ModelRole = Literal["embedding", "chat"]
@@ -42,6 +43,8 @@ ProviderRole = Literal["embedding", "chat", "both"]
 
 class ModelProviderConfigCreate(BaseModel):
     provider_key: str = Field(min_length=1, max_length=50)
+    display_name: str | None = Field(default=None, max_length=100)
+    base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=512)
     embedding_model: str | None = Field(default=None, max_length=120)
     chat_model: str | None = Field(default=None, max_length=120)
@@ -56,7 +59,14 @@ class ModelProviderConfigCreate(BaseModel):
             raise ValueError("服务商标识不能为空")
         return value
 
-    @field_validator("api_key", "embedding_model", "chat_model", "rerank_model")
+    @field_validator(
+        "display_name",
+        "base_url",
+        "api_key",
+        "embedding_model",
+        "chat_model",
+        "rerank_model",
+    )
     @classmethod
     def _strip_optional(cls, value: str | None) -> str | None:
         if value is None:
@@ -70,6 +80,8 @@ class ModelProviderConfigOut(BaseModel):
 
     id: uuid.UUID
     provider_key: str
+    display_name: str | None = None
+    base_url: str | None = None
     embedding_model: str
     chat_model: str
     rerank_model: str

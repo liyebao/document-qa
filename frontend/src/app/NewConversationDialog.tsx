@@ -131,12 +131,13 @@ export function NewConversationDialog({
         className="absolute inset-0 animate-fade cursor-default bg-black/40 backdrop-blur-sm"
       />
 
+      {/* 固定高度：搜索结果变少时弹窗不跟着缩，避免切换关键词时区块跳动。 */}
       <div
         role="dialog"
         ref={panelRef}
         aria-modal="true"
         aria-labelledby="new-conversation-title"
-        className="surface relative flex max-h-[85dvh] w-full max-w-md animate-rise flex-col overflow-hidden p-0"
+        className="surface relative flex h-[min(85dvh,36rem)] w-full max-w-md animate-rise flex-col overflow-hidden p-0"
       >
         <div className="shrink-0 border-b border-ink-line px-5 py-4">
           <h2 id="new-conversation-title" className="text-base font-semibold text-ink">

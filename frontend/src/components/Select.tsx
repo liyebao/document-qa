@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useScrollBoundary } from "../lib/useScrollBoundary";
 
 export interface SelectOption {
   value: string;
@@ -43,6 +44,7 @@ export function Select({
   const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
+  useScrollBoundary(listRef, open);
 
   useEffect(() => {
     if (!open) {
@@ -51,7 +53,9 @@ export function Select({
     const selectedOption = listRef.current?.querySelector<HTMLButtonElement>(
       '[aria-selected="true"]',
     );
-    (selectedOption ?? listRef.current?.querySelector<HTMLButtonElement>("button"))?.focus();
+    (selectedOption ?? listRef.current?.querySelector<HTMLButtonElement>("button"))?.focus({
+      preventScroll: true,
+    });
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
@@ -65,7 +69,7 @@ export function Select({
   function choose(nextValue: string) {
     onChange(nextValue);
     setOpen(false);
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({ preventScroll: true });
   }
 
   function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -93,7 +97,7 @@ export function Select({
     } else if (event.key === "Escape") {
       event.preventDefault();
       setOpen(false);
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
     } else if (event.key === "Tab") {
       setOpen(false);
     }
@@ -159,7 +163,7 @@ export function Select({
           role="listbox"
           aria-label={ariaLabel}
           onKeyDown={handleListKeyDown}
-          className={`absolute z-50 mt-2 max-h-72 origin-top overflow-y-auto rounded-xl border border-ink-line bg-paper-card p-1.5 shadow-lift ${
+          className={`absolute z-50 mt-2 max-h-72 origin-top overflow-y-auto overscroll-y-contain rounded-xl border border-ink-line bg-paper-card p-1.5 shadow-lift ${
             align === "right" ? "right-0 min-w-[10rem]" : "left-0 right-0"
           }`}
         >

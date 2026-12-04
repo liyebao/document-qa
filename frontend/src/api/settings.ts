@@ -31,6 +31,8 @@ export function fetchProviderModels(providerKey: string): Promise<ProviderModels
 
 export interface SaveProviderPayload {
   provider_key: string;
+  display_name?: string;
+  base_url?: string;
   api_key?: string;
   embedding_model?: string;
   chat_model?: string;

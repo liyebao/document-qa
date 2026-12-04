@@ -16,7 +16,10 @@ def test_provider_models_are_optional() -> None:
 
 
 def test_each_provider_has_chat_models() -> None:
-    for spec in PROVIDERS.values():
+    for key, spec in PROVIDERS.items():
+        # 自定义服务商的模型由用户配置行提供，不是静态清单。
+        if key == "custom":
+            continue
         assert spec.chat_models
 
 

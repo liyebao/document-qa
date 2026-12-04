@@ -7,6 +7,8 @@ export interface ProviderInfo {
   chat_models: string[];
   rerank_models: string[];
   requires_api_key: boolean;
+  /** 当前配置是自定义 OpenAI 兼容服务商。 */
+  is_custom?: boolean;
 }
 
 /** 本地服务商（Ollama）实际已下载的模型；reachable=false 表示连不上本地服务。 */
@@ -20,6 +22,8 @@ export interface ProviderModels {
 export interface ModelProviderConfig {
   id: string;
   provider_key: string;
+  display_name?: string | null;
+  base_url?: string | null;
   embedding_model: string;
   chat_model: string;
   rerank_model: string;

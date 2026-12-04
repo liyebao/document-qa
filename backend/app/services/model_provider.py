@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import select
@@ -160,6 +161,15 @@ PROVIDERS: dict[str, ProviderSpec] = {
         requires_api_key=False,
         max_embedding_batch=1,
     ),
+    # 自定义服务商：地址和模型由该配置行保存，不能使用这里的空默认值。
+    "custom": ProviderSpec(
+        key="custom",
+        label="自定义（OpenAI 兼容）",
+        base_url="",
+        embedding_models=(),
+        chat_models=(),
+        requires_api_key=False,
+    ),
 }
 
 
@@ -172,6 +182,7 @@ def list_providers() -> list[ProviderInfo]:
             chat_models=list(spec.chat_models),
             rerank_models=list(spec.rerank_models),
             requires_api_key=spec.requires_api_key,
+            is_custom=spec.key == "custom",
         )
         for spec in PROVIDERS.values()
     ]
@@ -186,6 +197,26 @@ def get_provider_spec(provider_key: str) -> ProviderSpec:
         configured = get_settings().ollama_base_url.strip().rstrip("/")
         if configured and configured != spec.base_url:
             return replace(spec, base_url=configured)
+    return spec
+
+
+def spec_for_config(config: ModelProviderConfig) -> ProviderSpec:
+    """按配置解析服务商；自定义服务商的地址来自当前配置行。"""
+    if config.provider_key == "custom":
+        if not config.base_url:
+            raise AppError(
+                "UNSUPPORTED_PROVIDER", "自定义服务商缺少 Base URL，请重新保存配置", 422
+            )
+        return replace(
+            PROVIDERS["custom"],
+            base_url=config.base_url.rstrip("/"),
+            label=config.display_name or PROVIDERS["custom"].label,
+            requires_api_key=False,
+        )
+    spec = get_provider_spec(config.provider_key)
+    base_url = getattr(config, "base_url", None)
+    if base_url:
+        return replace(spec, base_url=base_url.rstrip("/"))
     return spec
 
 
@@ -272,6 +303,8 @@ def serialize_config(
     return ModelProviderConfigOut(
         id=config.id,
         provider_key=config.provider_key,
+        display_name=config.display_name,
+        base_url=config.base_url,
         embedding_model=config.embedding_model,
         chat_model=config.chat_model,
         rerank_model=config.rerank_model or "",
@@ -309,7 +342,10 @@ def _effective_model(
     return EffectiveModelOut(
         config_id=config.id,
         provider_key=config.provider_key,
-        provider_label=spec.label if spec else config.provider_key,
+        provider_label=(
+            config.display_name
+            or (spec.label if spec else config.provider_key)
+        ),
         model=model,
     )
 
@@ -448,22 +484,36 @@ def upsert_config(
     db: Session, user: User, payload: ModelProviderConfigCreate
 ) -> ModelProviderConfigOut:
     spec = get_provider_spec(payload.provider_key)
+    is_custom = spec.key == "custom"
     embedding_model = (payload.embedding_model or "").strip() or None
     chat_model = (payload.chat_model or "").strip() or None
     rerank_model = (payload.rerank_model or "").strip()
-    if rerank_model and rerank_model not in spec.rerank_models:
-        raise AppError("UNSUPPORTED_PROVIDER", "该服务商不支持所选重排模型", 422)
-    if embedding_model and not spec.embedding_models:
-        raise AppError("UNSUPPORTED_PROVIDER", "该服务商不提供 Embedding 模型", 422)
-    if payload.role in ("embedding", "both") and not spec.embedding_models:
-        raise AppError("UNSUPPORTED_PROVIDER", "该服务商不提供 Embedding 模型", 422)
-    if not spec.chat_models:
-        raise AppError("UNSUPPORTED_PROVIDER", "该服务商没有可用的回答模型", 422)
+    display_name = None
+    base_url = None
+    if is_custom:
+        base_url = (payload.base_url or "").rstrip("/")
+        parsed = urlparse(base_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise AppError(
+                "INVALID_BASE_URL",
+                "自定义服务商 Base URL 必须是 http/https 地址",
+                422,
+            )
+        display_name = payload.display_name or "自定义服务商"
+    else:
+        if rerank_model and rerank_model not in spec.rerank_models:
+            raise AppError("UNSUPPORTED_PROVIDER", "该服务商不支持所选重排模型", 422)
+        if embedding_model and not spec.embedding_models:
+            raise AppError("UNSUPPORTED_PROVIDER", "该服务商不提供 Embedding 模型", 422)
+        if payload.role in ("embedding", "both") and not spec.embedding_models:
+            raise AppError("UNSUPPORTED_PROVIDER", "该服务商不提供 Embedding 模型", 422)
+        if not spec.chat_models:
+            raise AppError("UNSUPPORTED_PROVIDER", "该服务商没有可用的回答模型", 422)
     config = get_user_config(db, user.id, payload.provider_key)
     if config is None:
         if spec.requires_api_key and not payload.api_key:
             raise AppError("API_KEY_REQUIRED", "首次保存时必须填写 API Key", 422)
-        # 本地服务不需要真实 Key，用占位值加密保存，避免空密文
+        # 本地/自定义服务可以不填 Key，用占位值加密保存，避免空密文
         ciphertext, key_version = encrypt_secret(payload.api_key or "local-no-key")
         default_embedding = spec.embedding_models[0] if spec.embedding_models else ""
         if payload.role == "chat" and not embedding_model:
@@ -472,10 +522,12 @@ def upsert_config(
         config = ModelProviderConfig(
             user_id=user.id,
             provider_key=payload.provider_key,
+            display_name=display_name,
+            base_url=base_url,
             api_key_ciphertext=ciphertext,
             key_version=key_version,
             embedding_model=embedding_model or default_embedding,
-            chat_model=chat_model or spec.chat_models[0],
+            chat_model=chat_model or (spec.chat_models[0] if spec.chat_models else ""),
             rerank_model=rerank_model,
             status=CONFIG_STATUS_CONFIGURED,
         )
@@ -485,6 +537,9 @@ def upsert_config(
             ciphertext, key_version = encrypt_secret(payload.api_key)
             config.api_key_ciphertext = ciphertext
             config.key_version = key_version
+        if is_custom:
+            config.display_name = display_name
+            config.base_url = base_url
         if embedding_model:
             config.embedding_model = embedding_model
         if chat_model:
@@ -917,7 +972,7 @@ def test_connection(
     if role == "chat" and not config.chat_model:
         raise AppError("MODEL_NOT_CONFIGURED", "该服务商没有配置回答模型", 422)
 
-    spec = get_provider_spec(config.provider_key)
+    spec = spec_for_config(config)
     api_key = read_secret(config.api_key_ciphertext, config.key_version)
 
     test_embedding = role in (None, "embedding")

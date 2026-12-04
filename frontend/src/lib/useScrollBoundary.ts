@@ -202,7 +202,7 @@ export function usePageWheelFallback(
       // 列表、卡片、空隙、输入框和弹窗都不在这里接管。
       if (
         effectiveTarget.closest(
-          ".collection-list, .file-list, .conversation-list, [role='dialog'], aside, textarea, select",
+          ".collection-list, .file-list, .conversation-list, [role='dialog'], [role='listbox'], [role='menu'], aside, textarea, select",
         )
       ) {
         return;

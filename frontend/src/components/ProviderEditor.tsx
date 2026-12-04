@@ -46,6 +46,15 @@ function buildForm(settings: ModelProviderSettings, key: string) {
   const chatOptions = provider?.chat_models ?? [];
   const embeddingValue = config?.embedding_model ?? embeddingOptions[0] ?? "";
   const chatValue = config?.chat_model ?? chatOptions[0] ?? "";
+  if (provider?.is_custom) {
+    return {
+      embeddingChoice: embeddingValue ? CUSTOM_MODEL : "",
+      embeddingCustom: embeddingValue,
+      chatChoice: chatValue ? CUSTOM_MODEL : "",
+      chatCustom: chatValue,
+      rerankChoice: config?.rerank_model ?? "",
+    };
+  }
   return {
     embeddingChoice: initialChoice(embeddingValue, embeddingOptions),
     embeddingCustom: initialCustom(embeddingValue, embeddingOptions),
@@ -81,6 +90,15 @@ export function ProviderEditor({ settings, onChanged }: Props) {
     settings.configs[0]?.provider_key ?? settings.providers[0]?.key ?? "";
   const [providerKey, setProviderKey] = useState(initialKey);
   const initialForm = buildForm(settings, initialKey);
+  const initialConfig = settings.configs.find(
+    (item) => item.provider_key === initialKey,
+  );
+  const [customName, setCustomName] = useState(
+    initialConfig?.display_name ?? "",
+  );
+  const [customBaseUrl, setCustomBaseUrl] = useState(
+    initialConfig?.base_url ?? "",
+  );
   const [apiKey, setApiKey] = useState("");
   const [embeddingChoice, setEmbeddingChoice] = useState(initialForm.embeddingChoice);
   const [embeddingCustom, setEmbeddingCustom] = useState(initialForm.embeddingCustom);
@@ -110,8 +128,10 @@ export function ProviderEditor({ settings, onChanged }: Props) {
 
   const provider = settings.providers.find((item) => item.key === providerKey);
   const existing = settings.configs.find((item) => item.provider_key === providerKey);
-  // 只有本地服务商（不需要 Key）才有"已下载模型"的概念。
-  const needsLocalProbe = Boolean(provider && !provider.requires_api_key);
+  // 自定义服务商的地址和模型由用户填写，不做本地模型探测。
+  const needsLocalProbe = Boolean(
+    provider && !provider.requires_api_key && !provider.is_custom,
+  );
 
   useEffect(() => {
     if (!needsLocalProbe) {
@@ -153,24 +173,38 @@ export function ProviderEditor({ settings, onChanged }: Props) {
 
   function loadProvider(key: string) {
     const form = buildForm(settings, key);
+    const config = settings.configs.find((item) => item.provider_key === key);
     setProviderKey(key);
     setEmbeddingChoice(form.embeddingChoice);
     setEmbeddingCustom(form.embeddingCustom);
     setChatChoice(form.chatChoice);
     setChatCustom(form.chatCustom);
     setRerankChoice(form.rerankChoice);
+    setCustomName(config?.display_name ?? "");
+    setCustomBaseUrl(config?.base_url ?? "");
     setApiKey("");
     setNotice(null);
     setError(null);
   }
 
   function buildPayload(): SaveProviderPayload {
-    const embeddingModel = provider?.embedding_models.length
-      ? resolveModel(embeddingChoice, embeddingCustom)
-      : "";
-    const chatModel = resolveModel(chatChoice, chatCustom);
+    const isCustom = Boolean(provider?.is_custom);
+    const embeddingModel = isCustom
+      ? embeddingCustom.trim()
+      : provider?.embedding_models.length
+        ? resolveModel(embeddingChoice, embeddingCustom)
+        : "";
+    const chatModel = isCustom
+      ? chatCustom.trim()
+      : resolveModel(chatChoice, chatCustom);
     return {
       provider_key: providerKey,
+      ...(isCustom
+        ? {
+            display_name: customName.trim() || "自定义服务商",
+            base_url: customBaseUrl.trim(),
+          }
+        : {}),
       ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
       ...(embeddingModel ? { embedding_model: embeddingModel } : {}),
       ...(chatModel ? { chat_model: chatModel } : {}),
@@ -187,17 +221,32 @@ export function ProviderEditor({ settings, onChanged }: Props) {
       setError("请选择服务商");
       return;
     }
-    if (!existing && provider.requires_api_key && !apiKey.trim()) {
+    const isCustom = Boolean(provider.is_custom);
+    if (isCustom) {
+      if (!customBaseUrl.trim()) {
+        setError("请输入自定义服务商的 Base URL");
+        return;
+      }
+      if (!chatCustom.trim()) {
+        setError("请输入回答模型名");
+        return;
+      }
+    }
+    if (!isCustom && !existing && provider.requires_api_key && !apiKey.trim()) {
       setError("首次配置需要填写 API Key");
       return;
     }
-    if (provider.embedding_models.length > 0 && embeddingChoice === CUSTOM_MODEL) {
+    if (
+      !isCustom &&
+      provider.embedding_models.length > 0 &&
+      embeddingChoice === CUSTOM_MODEL
+    ) {
       if (!embeddingCustom.trim()) {
         setError("请输入自定义检索模型名");
         return;
       }
     }
-    if (chatChoice === CUSTOM_MODEL && !chatCustom.trim()) {
+    if (!isCustom && chatChoice === CUSTOM_MODEL && !chatCustom.trim()) {
       setError("请输入自定义回答模型名");
       return;
     }
@@ -305,10 +354,18 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                   label: item.label,
                   description: configured
                     ? "已配置，可继续修改"
-                    : item.requires_api_key
-                      ? "需要 API Key"
-                      : "本地服务，无需 Key",
-                  badge: configured ? "已配置" : item.requires_api_key ? undefined : "免 Key",
+                    : item.is_custom
+                      ? "OpenAI 兼容，可留空 Key"
+                      : item.requires_api_key
+                        ? "需要 API Key"
+                        : "本地服务，无需 Key",
+                  badge: configured
+                    ? "已配置"
+                    : item.is_custom
+                      ? "自定义"
+                      : item.requires_api_key
+                        ? undefined
+                        : "免 Key",
                   badgeTone: configured ? "success" : "muted",
                 };
               })}
@@ -327,30 +384,103 @@ export function ProviderEditor({ settings, onChanged }: Props) {
               placeholder={
                 existing
                   ? `已保存 ${existing.key_masked}，留空表示不修改`
-                  : provider?.requires_api_key === false
-                    ? "本地服务可留空"
-                    : "粘贴服务商提供的 API Key"
+                  : provider?.is_custom
+                    ? "可留空；本地兼容服务通常不需要"
+                    : provider?.requires_api_key === false
+                      ? "本地服务可留空"
+                      : "粘贴服务商提供的 API Key"
               }
               className="field mt-2"
             />
           </div>
         </div>
 
+        {provider?.is_custom && (
+          <div className="grid gap-4 rounded-xl border border-ink-line bg-paper p-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="custom-provider-name"
+                className="text-sm font-medium text-ink-soft"
+              >
+                服务商名称
+              </label>
+              <input
+                id="custom-provider-name"
+                value={customName}
+                onChange={(event) => setCustomName(event.target.value)}
+                placeholder="自定义服务商"
+                className="field mt-2"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="custom-provider-url"
+                className="text-sm font-medium text-ink-soft"
+              >
+                Base URL
+              </label>
+              <input
+                id="custom-provider-url"
+                value={customBaseUrl}
+                onChange={(event) => setCustomBaseUrl(event.target.value)}
+                placeholder="https://example.com/v1"
+                className="field mt-2 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="custom-chat-model"
+                className="text-sm font-medium text-ink-soft"
+              >
+                回答模型
+              </label>
+              <input
+                id="custom-chat-model"
+                value={chatCustom}
+                onChange={(event) => setChatCustom(event.target.value)}
+                placeholder="服务商提供的模型名"
+                className="field mt-2 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="custom-embedding-model"
+                className="text-sm font-medium text-ink-soft"
+              >
+                检索模型（可选）
+              </label>
+              <input
+                id="custom-embedding-model"
+                value={embeddingCustom}
+                onChange={(event) => setEmbeddingCustom(event.target.value)}
+                placeholder="不填则只用于回答"
+                className="field mt-2 font-mono text-xs"
+              />
+            </div>
+            <p className="text-xs leading-relaxed text-ink-mute sm:col-span-2">
+              需要兼容 OpenAI 的 <code>/chat/completions</code>；
+              若填写检索模型，还会调用 <code>/embeddings</code>。
+            </p>
+          </div>
+        )}
+
         <div className="rounded-xl bg-paper px-4 py-3 text-xs leading-relaxed text-ink-mute">
           <p>
             保存后使用
             {modelSummary ? `：${modelSummary}` : "服务商推荐的默认模型"}
           </p>
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((current) => !current)}
-            className="mt-2 font-semibold text-accent underline decoration-accent/30 underline-offset-2 transition hover:text-accent-dark"
-          >
-            {advancedOpen ? "收起模型设置" : "更改模型"}
-          </button>
+          {!provider?.is_custom && (
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((current) => !current)}
+              className="mt-2 font-semibold text-accent underline decoration-accent/30 underline-offset-2 transition hover:text-accent-dark"
+            >
+              {advancedOpen ? "收起模型设置" : "更改模型"}
+            </button>
+          )}
         </div>
 
-        {advancedOpen && (
+        {advancedOpen && !provider?.is_custom && (
           <div className="space-y-4 rounded-xl border border-ink-line bg-paper p-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {provider && provider.embedding_models.length > 0 ? (

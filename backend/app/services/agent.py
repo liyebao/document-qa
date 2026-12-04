@@ -598,7 +598,7 @@ class DocumentQAAgent:
         if not documents:
             return dict(self.rerank_scores) or None
 
-        spec = model_provider.get_provider_spec(self.rerank_config.provider_key)
+        spec = model_provider.spec_for_config(self.rerank_config)
         api_key = read_secret(
             self.rerank_config.api_key_ciphertext, self.rerank_config.key_version
         )
@@ -654,7 +654,7 @@ class DocumentQAAgent:
         if not snippets:
             return dict(self._judge_scores) or None
 
-        spec = model_provider.get_provider_spec(self.chat_config.provider_key)
+        spec = model_provider.spec_for_config(self.chat_config)
         api_key = read_secret(
             self.chat_config.api_key_ciphertext, self.chat_config.key_version
         )
@@ -700,7 +700,7 @@ class DocumentQAAgent:
             f"{_truncate(item.chunk.text, EXPANSION_SNIPPET_CHARS)}"
             for item in self.evidence[:EXPANSION_SOURCE_LIMIT]
         ]
-        spec = model_provider.get_provider_spec(chat_config.provider_key)
+        spec = model_provider.spec_for_config(chat_config)
         api_key = read_secret(chat_config.api_key_ciphertext, chat_config.key_version)
         try:
             raw = model_provider.chat_completion(

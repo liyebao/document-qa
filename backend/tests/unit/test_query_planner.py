@@ -142,7 +142,7 @@ def test_plan_queries_plans_long_question_without_followup_markers(monkeypatch) 
         captured.update(messages=messages, kwargs=kwargs)
         return '{"queries": ["第一部分", "第二部分"]}'
 
-    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.model_provider.spec_for_config", lambda _config: object())
     monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
     monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
 
@@ -169,7 +169,7 @@ def test_plan_queries_splits_long_question_when_planning_fails(monkeypatch) -> N
     def fake_chat(*_args, **_kwargs):
         raise AppError("MODEL_UNAVAILABLE", "模型不可用")
 
-    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.model_provider.spec_for_config", lambda _config: object())
     monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
     monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
 
@@ -191,7 +191,7 @@ def test_plan_queries_does_not_leak_history_into_compound_question(monkeypatch) 
         captured.extend(messages)
         return '{"queries": ["诗人甲是谁", "诗人乙是谁"]}'
 
-    monkeypatch.setattr("app.services.query_planner.model_provider.get_provider_spec", lambda _: object())
+    monkeypatch.setattr("app.services.query_planner.model_provider.spec_for_config", lambda _config: object())
     monkeypatch.setattr("app.services.query_planner.read_secret", lambda *_: b"key")
     monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", fake_chat)
 

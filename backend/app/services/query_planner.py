@@ -217,7 +217,7 @@ def plan_queries(
         else f"当前问题：{question}"
     )
     try:
-        spec = model_provider.get_provider_spec(config.provider_key)
+        spec = model_provider.spec_for_config(config)
         api_key = read_secret(config.api_key_ciphertext, config.key_version)
         raw = model_provider.chat_completion(
             spec,

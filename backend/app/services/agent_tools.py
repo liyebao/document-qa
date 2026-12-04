@@ -79,7 +79,7 @@ def _chat_with_tools(
     messages: list[dict],
     tools: list[dict],
 ) -> dict:
-    spec = model_provider.get_provider_spec(config.provider_key)
+    spec = model_provider.spec_for_config(config)
     api_key = read_secret(config.api_key_ciphertext, config.key_version)
     return model_provider.chat_with_tools(
         spec,
