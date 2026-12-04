@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { documentFileUrl } from "../api/documents";
 import type { DocumentItem } from "../api/types";
 import { usePreview } from "../lib/previewContext";
+import { useScrollBoundary } from "../lib/useScrollBoundary";
 import { FileStatus } from "./FileStatus";
 import { ProgressMeter } from "./ProgressMeter";
 import { SourceImport } from "./SourceImport";
@@ -58,6 +59,8 @@ export function DocumentSection({
   const [query, setQuery] = useState("");
   const [selectionMode, setSelectionMode] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const fileListRef = useRef<HTMLUListElement>(null);
+  useScrollBoundary(fileListRef);
 
   const keyword = query.trim().toLowerCase();
   const visibleDocuments = keyword
@@ -99,7 +102,7 @@ export function DocumentSection({
   }
 
   return (
-    <section className="surface flex max-h-[min(80dvh,52rem)] min-h-0 flex-col self-stretch p-6 sm:p-7">
+    <section className="surface collection-section flex max-h-[min(72dvh,46rem)] min-h-0 flex-col self-stretch p-6 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
         <div className="min-w-0">
           <p className="eyebrow">Source files</p>
@@ -294,6 +297,7 @@ export function DocumentSection({
         </div>
       ) : (
         <ul
+          ref={fileListRef}
           className="file-list mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1"
           aria-busy={reindexing}
         >

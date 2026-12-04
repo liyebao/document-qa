@@ -823,7 +823,13 @@ export function Sidebar({
                   }))
                 }
                 onNavigate={onNavigate}
-                onOpenMenu={(target, anchor) => setMenuTarget({ target, anchor })}
+                onOpenMenu={(target, anchor) =>
+                  setMenuTarget((current) =>
+                    current?.target.id === target.id
+                      ? null
+                      : { target, anchor },
+                  )
+                }
                 menuOpenId={menuTarget?.target.id ?? null}
                 selectMode={selectMode}
                 selectedIds={selectedIds}

@@ -3,24 +3,10 @@
 import { memo } from "react";
 import type { Message } from "../api/types";
 import { useCopyState } from "../lib/clipboard";
+import { formatMessageTime } from "../lib/dateTime";
 import { CitationList } from "./CitationList";
 import { MarkdownAnswer } from "./MarkdownAnswer";
 import { RetrievalTrace } from "./RetrievalTrace";
-
-function formatMessageTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const time = date.toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return date.toDateString() === new Date().toDateString()
-    ? time
-    : `${date.getMonth() + 1}月${date.getDate()}日 ${time}`;
-}
 
 function CopyIcon() {
   return (

@@ -50,6 +50,8 @@ class CollectionSummary(CollectionOut):
     document_count: int = 0
     # 正在解析/入库的文件数：列表页据此显示「N 份入库中」。
     processing_count: int = 0
+    # 最近一次上传/替换文件的时间；没有文件时为空。
+    last_uploaded_at: datetime | None = None
 
 
 class CollectionReindexRequest(BaseModel):

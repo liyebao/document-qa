@@ -8,6 +8,8 @@ import type { CollectionSummary } from "../api/types";
 import { notifyConversationsChanged } from "../app/recent";
 import { useFocusTrap } from "../app/useFocusTrap";
 import { selectionForVisible } from "../lib/collectionSelection";
+import { formatDate, formatDateTime } from "../lib/dateTime";
+import { useScrollBoundary } from "../lib/useScrollBoundary";
 import { Select } from "../components/Select";
 
 type TabKey = "all" | "filled" | "empty" | "recent";
@@ -21,7 +23,7 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: "recent", label: "最近创建" },
+  { key: "recent", label: "最近更新" },
   { key: "name", label: "按名称" },
   { key: "files", label: "按文件数" },
 ];
@@ -99,6 +101,8 @@ export function CollectionsPage() {
   const [items, setItems] = useState<CollectionSummary[]>([]);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
+  const listRef = useRef<HTMLUListElement>(null);
+  useScrollBoundary(listRef, !loading);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("all");
@@ -297,7 +301,10 @@ export function CollectionsPage() {
       if (sort === "files") {
         return right.document_count - left.document_count;
       }
-      return new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
+      // 有新上传文件的资料集按最近上传时间优先；没有文件时回退到创建时间。
+      const activity = (item: (typeof items)[number]) =>
+        Date.parse(item.last_uploaded_at ?? item.created_at);
+      return activity(right) - activity(left);
     });
   }, [items, tab, sort, query]);
 
@@ -576,7 +583,10 @@ export function CollectionsPage() {
           )}
         </div>
       ) : (
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul
+          ref={listRef}
+          className="collection-list mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        >
           {visible.map((item, index) => {
             const checked = visibleSelectedIds.includes(item.id);
             const cardClass = `collection-card group relative flex min-h-[208px] flex-col overflow-hidden rounded-xl border bg-paper-card p-5 shadow-card ${
@@ -644,17 +654,26 @@ export function CollectionsPage() {
                 </div>
 
                 <div className="mt-auto flex items-center justify-between gap-3 border-t border-ink-line pt-4">
-                  <div className="flex items-center gap-3 text-xs text-ink-mute">
-                    <span className="font-medium text-ink-soft">
+                  <div className="flex min-w-0 items-center gap-2 overflow-hidden text-xs text-ink-mute">
+                    <span className="shrink-0 font-medium text-ink-soft">
                       {item.document_count} 份文件
                     </span>
-                    <span className="h-3 w-px bg-ink-line" aria-hidden="true" />
-                    <time dateTime={item.created_at}>
-                      {new Date(item.created_at).toLocaleDateString("zh-CN", {
-                        month: "2-digit",
-                        day: "2-digit",
-                      })}
+                    <time
+                      className="truncate"
+                      dateTime={item.created_at}
+                      title={`创建于 ${formatDateTime(item.created_at)}`}
+                    >
+                      创建 {formatDate(item.created_at)}
                     </time>
+                    {item.last_uploaded_at ? (
+                      <time
+                        className="truncate"
+                        dateTime={item.last_uploaded_at}
+                        title={`最近上传于 ${formatDateTime(item.last_uploaded_at)}`}
+                      >
+                        更新 {formatDate(item.last_uploaded_at)}
+                      </time>
+                    ) : null}
                   </div>
                   {selectMode ? (
                     <span className="text-xs font-medium text-accent">

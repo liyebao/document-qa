@@ -38,6 +38,24 @@ pre {
 .slide:first-child, .sheet:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
 .label { font-size: 12px; color: #71809a; margin: 0 0 6px; }
 mark.__hit { background: #fde68a; padding: 0 2px; border-radius: 3px; }
+
+/* 预览 iframe 跟随主站 data-theme，避免深色界面里突然出现整页白底。 */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body { color: #e5e9f2; background: #11151c; }
+html[data-theme="dark"] h1,
+html[data-theme="dark"] h2,
+html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,
+html[data-theme="dark"] h5,
+html[data-theme="dark"] h6 { color: #f4f6fb; }
+html[data-theme="dark"] th,
+html[data-theme="dark"] td { border-color: #2a3342; }
+html[data-theme="dark"] th { background: #1a2330; }
+html[data-theme="dark"] .slide,
+html[data-theme="dark"] .sheet { border-color: #2a3342; }
+html[data-theme="dark"] .label { color: #93a2b8; }
+html[data-theme="dark"] pre { color: #dbe3ef; }
+html[data-theme="dark"] mark.__hit { background: #7c5a12; color: #fff6d8; }
 """
 
 _HTML_SHELL = """<!doctype html>

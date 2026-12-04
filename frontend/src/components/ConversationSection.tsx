@@ -1,7 +1,10 @@
 /** 资料集下的会话列表。 */
 
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import type { ConversationSummary } from "../api/types";
+import { formatDateTime } from "../lib/dateTime";
+import { useScrollBoundary } from "../lib/useScrollBoundary";
 
 interface Props {
   conversations: ConversationSummary[];
@@ -10,8 +13,11 @@ interface Props {
 }
 
 export function ConversationSection({ conversations, onCreate, onDelete }: Props) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useScrollBoundary(listRef);
+
   return (
-    <section className="surface flex max-h-[min(80dvh,52rem)] min-h-0 flex-col p-6 sm:p-7">
+    <section className="surface collection-section flex max-h-[min(72dvh,46rem)] min-h-0 flex-col p-6 sm:p-7">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
         <div className="min-w-0">
           <p className="eyebrow">Conversations</p>
@@ -57,7 +63,10 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
           </p>
         </div>
       ) : (
-        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div
+          ref={listRef}
+          className="conversation-list mt-3 min-h-0 flex-1 overflow-y-auto pr-1"
+        >
           <ul className="space-y-2.5">
             {conversations.map((conversation) => (
               <li
@@ -73,7 +82,7 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
                     {conversation.title}
                   </span>
                   <span className="mt-1 block text-xs text-ink-mute">
-                    {new Date(conversation.created_at).toLocaleString("zh-CN")}
+                    {formatDateTime(conversation.created_at)}
                   </span>
                 </Link>
                 <button

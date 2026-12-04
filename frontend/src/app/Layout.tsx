@@ -12,6 +12,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { AnswerToast } from "../components/AnswerToast";
 import { PreviewProvider } from "../components/PreviewProvider";
 import { ReindexToast } from "../components/ReindexToast";
+import { usePageWheelFallback } from "../lib/useScrollBoundary";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { useRecentConversations } from "./recent";
 import { BrandMark, Sidebar } from "./Sidebar";
@@ -59,6 +60,8 @@ export function AppLayout() {
   const hamburgerRef = useRef<HTMLButtonElement>(null);
 
   const isConversation = /^\/conversations\/[^/]+/.test(pathname);
+  const pageScrollRef = useRef<HTMLDivElement>(null);
+  usePageWheelFallback(pageScrollRef, !isConversation);
   const activeSidebarWidth = sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : sidebarWidth;
   // 宽度按真实像素控制，拖拽上限才能稳定地为右侧主内容保留空间。
   const sidebarStyle = {
@@ -351,7 +354,7 @@ export function AppLayout() {
                 <Outlet />
               </div>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div ref={pageScrollRef} className="min-h-0 flex-1 overflow-y-auto">
                 <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 py-6 sm:px-7 md:px-10 md:py-9">
                   <Outlet />
                 </div>

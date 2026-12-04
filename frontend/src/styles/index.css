@@ -486,6 +486,27 @@
     transform: translateX(0);
   }
 }
+
+/* 关闭搜索：从第一帧开始连续模糊并从右向左收拢，约 0.46s 完成。 */
+.search-collapse {
+  pointer-events: none;
+  animation: search-collapse 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes search-collapse {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0) scaleX(1);
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateX(-16px) scaleX(0.96);
+    clip-path: inset(0 100% 0 0 round 12px);
+  }
+}
 }
 
 .app-shell {
@@ -617,7 +638,6 @@
 @container (min-width: 880px) {
   .collection-grid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    /* 行高由容器剩余高度决定，文件卡片才能撑满并在内部滚动而不是把页面顶出视口。 */
     grid-template-rows: minmax(0, 1fr);
   }
 }
@@ -627,6 +647,26 @@
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 220ms ease,
     box-shadow 220ms ease;
+}
+
+/* 资料集网格固定为 3 行高度，超出后内部滚动；循环滚动到底交给页面。 */
+.collection-list {
+  max-height: calc(3 * 208px + 2rem + 8px);
+  grid-auto-rows: 208px;
+  padding: 4px;
+  overflow-y: auto;
+  /* 列表自己滚；到边界由 useScrollBoundary 交给页面，关闭原生滚动链避免双重滚动。 */
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ink-line)) transparent;
+}
+
+/* 新建对话：最多展示 8 个资料集（8 × 62px + 间距与内边距），其余在列表内滚动。 */
+.new-conversation-list {
+  max-height: 540px;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ink-line)) transparent;
 }
 
 .collection-card::before {
@@ -647,6 +687,14 @@
   border-color: rgb(var(--accent) / 0.45);
   box-shadow: 0 20px 44px -30px rgb(var(--accent) / 0.55);
   transform: translateY(-4px);
+}
+
+/* 滚动列表内不随 hover 上下位移，避免滚动时卡片在指针下方反复跳动。 */
+.collection-list .collection-card:hover {
+  transform: none;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .collection-card:hover::before {
@@ -752,20 +800,19 @@
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 文件列表限高滚动：高度尽量占满剩余视口，文件多时在区块内滚动。 */
+/* 区块内部滚动，列表到底后由浏览器原生滚动链平滑交给页面。 */
 .file-list {
-  max-height: max(28rem, calc(100dvh - 12rem));
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--ink-line)) transparent;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 
-/* 双栏布局下卡片自身已撑满剩余高度，由 flex 决定列表高度。 */
-@container (min-width: 880px) {
-  .file-list {
-    max-height: none;
-  }
+.conversation-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ink-line)) transparent;
+  overscroll-behavior-y: contain;
 }
+
 
 .file-list::-webkit-scrollbar {
   width: 6px;
@@ -962,3 +1009,4 @@
     transition-duration: 0.01ms !important;
   }
 }
+

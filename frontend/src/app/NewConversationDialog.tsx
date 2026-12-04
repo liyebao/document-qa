@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { createConversation } from "../api/collections";
 import { errorMessage } from "../api/client";
 import type { CollectionSummary } from "../api/types";
+import { formatDateTime } from "../lib/dateTime";
 import { notifyConversationsChanged } from "./recent";
 import { useFocusTrap } from "./useFocusTrap";
 
@@ -194,7 +195,7 @@ export function NewConversationDialog({
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="new-conversation-list min-h-0 flex-1 overflow-y-auto p-2">
           {loading ? (
             <div className="space-y-2 p-2">
               {[0, 1, 2].map((index) => (
@@ -263,6 +264,8 @@ export function NewConversationDialog({
                       </span>
                       <span className="mt-0.5 block text-xs text-ink-mute">
                         {collection.document_count} 份文件
+                        <span className="mx-1 text-ink-line">·</span>
+                        {formatDateTime(collection.created_at)}
                       </span>
                     </span>
                     <span className="shrink-0 text-xs font-medium text-accent">

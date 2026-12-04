@@ -36,8 +36,14 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
     processing_count = func.count(Document.id).filter(
         Document.status == DOCUMENT_STATUS_PROCESSING
     )
+    last_uploaded_at = func.max(Document.created_at)
     stmt = (
-        select(Collection, func.count(Document.id), processing_count)
+        select(
+            Collection,
+            func.count(Document.id),
+            processing_count,
+            last_uploaded_at,
+        )
         .outerjoin(
             Document,
             and_(
@@ -49,7 +55,7 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
         )
         .where(Collection.user_id == user.id, Collection.deleted_at.is_(None))
         .group_by(Collection.id)
-        .order_by(Collection.created_at.desc())
+        .order_by(func.coalesce(last_uploaded_at, Collection.created_at).desc())
     )
     return [
         CollectionSummary(
@@ -68,10 +74,11 @@ def list_collections(db: Session, user: User) -> list[CollectionSummary]:
             reindex_progress_stage=collection.reindex_progress_stage,
             reindex_progress_file=collection.reindex_progress_file,
             created_at=collection.created_at,
+            last_uploaded_at=uploaded_at,
             document_count=count,
             processing_count=processing,
         )
-        for collection, count, processing in db.execute(stmt).all()
+        for collection, count, processing, uploaded_at in db.execute(stmt).all()
     ]
 
 

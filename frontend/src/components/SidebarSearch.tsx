@@ -44,9 +44,11 @@ export function SidebarSearch({
   const [activeIndex, setActiveIndex] = useState(-1);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(autoFocus);
+  const [closing, setClosing] = useState(false);
   // 序号守卫：后发的响应才允许写状态，防止慢请求覆盖新结果。
   const requestSeq = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const closeTimer = useRef<number | null>(null);
   // 外部 ref 与内部 ref 合并：父级（折叠态展开）需要能主动聚焦搜索框。
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const setInputRef = (node: HTMLInputElement | null) => {
@@ -56,17 +58,56 @@ export function SidebarSearch({
     }
   };
 
+  const cancelClose = useCallback(() => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+    setClosing(false);
+  }, []);
+
+  /** 先播放右→左的模糊收拢，动画结束再真正卸载输入框。 */
+  const collapseSearch = useCallback(() => {
+    setOpen(false);
+    setClosing(true);
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+    }
+    closeTimer.current = window.setTimeout(() => {
+      setExpanded(false);
+      setClosing(false);
+      setQuery("");
+      setItems([]);
+      setStatus("idle");
+      setMessage("");
+      setActiveIndex(-1);
+      localInputRef.current?.blur();
+      closeTimer.current = null;
+    }, 460);
+  }, []);
+
   useEffect(() => {
     if (autoFocus) {
+      cancelClose();
       setExpanded(true);
       localInputRef.current?.focus();
     }
-  }, [autoFocus]);
+  }, [autoFocus, cancelClose]);
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) {
+        window.clearTimeout(closeTimer.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        cancelClose();
         setExpanded(true);
         setEditable(true);
         window.setTimeout(() => localInputRef.current?.focus(), 0);
@@ -74,7 +115,7 @@ export function SidebarSearch({
     };
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
+  }, [cancelClose]);
 
   useEffect(() => {
     if (!expanded) {
@@ -82,12 +123,12 @@ export function SidebarSearch({
     }
     const handlePointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setExpanded(false);
+        collapseSearch();
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [expanded]);
+  }, [expanded, collapseSearch]);
 
   // 浏览器自动填充（密码管理器/表单记忆）不走用户操作，改 autocomplete 属性拦不住。
   // 这里用两层防御：输入框先只读，用户真正按下指针或键盘后才可编辑；
@@ -155,27 +196,12 @@ export function SidebarSearch({
       if (!item) {
         return;
       }
-      setOpen(false);
-      setExpanded(false);
-      setQuery("");
-      setItems([]);
-      setStatus("idle");
+      collapseSearch();
       navigate(searchItemPath(item));
       onNavigate?.();
     },
-    [navigate, onNavigate],
+    [collapseSearch, navigate, onNavigate],
   );
-
-  const collapseSearch = useCallback(() => {
-    setExpanded(false);
-    setOpen(false);
-    setQuery("");
-    setItems([]);
-    setStatus("idle");
-    setMessage("");
-    setActiveIndex(-1);
-    window.setTimeout(() => localInputRef.current?.blur(), 0);
-  }, []);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -213,7 +239,10 @@ export function SidebarSearch({
   return (
     <div className="relative px-3 pb-1 pt-1" ref={rootRef}>
       {expanded ? (
-        <div className="search-reveal relative">
+        <div
+          className={`search-reveal relative${closing ? " search-collapse" : ""}`}
+          aria-hidden={closing}
+        >
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -306,6 +335,7 @@ export function SidebarSearch({
           aria-label="搜索对话、文件与资料集"
           aria-expanded={false}
           onClick={() => {
+            cancelClose();
             setExpanded(true);
             setEditable(true);
             window.setTimeout(() => localInputRef.current?.focus(), 0);

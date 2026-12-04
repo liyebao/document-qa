@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentFileUrl, documentRenderUrl } from "../api/documents";
 import { useFocusTrap } from "../app/useFocusTrap";
+import { useThemeMode } from "../lib/preferences";
 import type { PreviewRequest } from "../lib/previewContext";
 
 // 浏览器能直接显示的格式：PDF 交给内置阅读器，图片用 <img>，都不经过服务端排版。
@@ -10,6 +11,8 @@ const PDF_FORMATS = new Set(["pdf"]);
 // PPT 的版式、图片、动画只有原文件才保留；浏览器无法原样渲染，默认交给本地软件。
 const PPT_FORMATS = new Set(["pptx", "ppt"]);
 const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"]);
+// HTML 原文件自带样式，不能只改 body，否则白卡片上会出现浅色字。
+const RAW_HTML_FORMATS = new Set(["html", "htm"]);
 // 与后端 rendering.py 的 _RENDERERS 保持一致；多出来的格式会走「下载查看」。
 const RENDER_FORMATS = new Set([
   "docx",
@@ -103,11 +106,14 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
   const panelRef = useRef<HTMLElement | null>(null);
   const [located, setLocated] = useState(true);
   const [showParsed, setShowParsed] = useState(false);
+  const [readyKey, setReadyKey] = useState("");
+  const loadedKeyRef = useRef<string | null>(null);
   const [isMobile, setIsMobile] = useState(
     () =>
       typeof window.matchMedia === "function" &&
       window.matchMedia("(max-width: 767px)").matches,
   );
+  const theme = useThemeMode();
   const previewOpen = request !== null;
 
   useEffect(() => {
@@ -134,10 +140,50 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
   const isPdf = PDF_FORMATS.has(format);
   const isPpt = PPT_FORMATS.has(format);
   const isRendered = RENDER_FORMATS.has(format);
+  const isRawHtml = RAW_HTML_FORMATS.has(format);
   const unsupported = Boolean(request) && !isImage && !isPdf && !isRendered;
   const originalView = isPpt && !showParsed;
   // PDF/图片/原文件视图不经过服务端排版，脚本进不去，只能靠 #page 或底部片段核对。
   const canHighlight = isRendered && !originalView;
+
+  const syncFrameTheme = useCallback(
+    (frame: HTMLIFrameElement | null) => {
+      const doc = frame?.contentDocument;
+      if (!doc) {
+        return;
+      }
+      doc.documentElement.dataset.theme = theme;
+      let style = doc.getElementById("kb-preview-theme") as HTMLStyleElement | null;
+      if (!style) {
+        style = doc.createElement("style");
+        style.id = "kb-preview-theme";
+        (doc.head ?? doc.documentElement).appendChild(style);
+      }
+      style.textContent =
+        theme === "dark"
+          ? isRawHtml
+            ? `
+              html, body { background: #11151c !important; color: #e5e9f2 !important; }
+              body *:not(img):not(svg):not(video):not(canvas) {
+                color: #e5e9f2 !important;
+                background: transparent !important;
+                border-color: #2a3342 !important;
+                box-shadow: none !important;
+              }
+              body a { color: #a5b4fc !important; }
+              mark.__hit { background: #7c5a12 !important; color: #fff6d8 !important; }
+            `
+            : `
+              html, body { background: #11151c !important; color: #e5e9f2 !important; }
+              a { color: #a5b4fc !important; }
+              table, th, td { border-color: #2a3342 !important; }
+              th { background: #1a2330 !important; }
+              mark.__hit { background: #7c5a12 !important; color: #fff6d8 !important; }
+            `
+          : "";
+    },
+    [isRawHtml, theme],
+  );
 
   const fileUrl = request
     ? documentFileUrl(request.documentId, request.page ?? null)
@@ -178,12 +224,29 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
     return () => window.removeEventListener("keydown", handleKey);
   }, [request, onClose]);
 
+  useEffect(() => {
+    if (!isRendered || loadedKeyRef.current !== frameKey) {
+      return;
+    }
+    // 换主题时先藏一帧，等 iframe 内部主题样式应用完再淡入，避免白底闪一下。
+    setReadyKey("");
+    const frame = frameRef.current;
+    const raf = window.requestAnimationFrame(() => {
+      syncFrameTheme(frame);
+      setReadyKey(frameKey);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [frameKey, isRendered, syncFrameTheme]);
+
   const handleLoad = useCallback(() => {
     const frame = frameRef.current;
     if (!frame || !request) {
       return;
     }
+    loadedKeyRef.current = frameKey;
+    syncFrameTheme(frame);
     if (!canHighlight || !request.highlightText) {
+      setReadyKey(frameKey);
       return;
     }
     try {
@@ -192,7 +255,8 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
       // 跨源或文档结构异常时放弃高亮，不影响阅读原文。
       setLocated(false);
     }
-  }, [canHighlight, request]);
+    setReadyKey(frameKey);
+  }, [canHighlight, frameKey, request, syncFrameTheme]);
 
   if (!request) {
     return null;
@@ -303,7 +367,16 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
               key={frameKey}
               src={src}
               title={`${request.filename} 预览`}
-              className="h-full w-full border-0 bg-white"
+              onLoad={() => setReadyKey(frameKey)}
+              // 内置 PDF 阅读器不继承页面 CSS；深色模式用反相滤镜近似暗色纸张。
+              style={
+                theme === "dark"
+                  ? { filter: "invert(0.9) hue-rotate(180deg)" }
+                  : undefined
+              }
+              className={`h-full w-full border-0 bg-white transition-[filter,opacity] duration-300 ${
+                readyKey === frameKey ? "opacity-100" : "opacity-0"
+              }`}
             />
           ) : (
             <iframe
@@ -315,7 +388,9 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
               // 不加 allow-scripts：上传的 HTML 里即使带脚本也不会执行；
               // 保留 allow-same-origin 让父页面能读取内容做引用高亮。
               sandbox="allow-same-origin"
-              className="h-full w-full border-0 bg-white"
+              className={`h-full w-full border-0 bg-paper transition-opacity duration-150 ${
+                readyKey === frameKey ? "opacity-100" : "opacity-0"
+              }`}
             />
           )}
         </div>

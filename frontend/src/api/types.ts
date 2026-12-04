@@ -90,6 +90,8 @@ export interface CollectionSummary extends CollectionOut {
   document_count: number;
   /** 正在解析/入库的文件数，列表页用来显示「N 份入库中」。 */
   processing_count?: number;
+  /** 最近一次上传/替换文件的时间；没有文件时为空。 */
+  last_uploaded_at?: string | null;
 }
 
 export interface DocumentItem {
