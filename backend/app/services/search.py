@@ -45,6 +45,7 @@ def _search_conversations(
             id=row.id,
             label=row.title,
             sublabel=row.collection_name,
+            timestamp=row.updated_at,
             collection_id=row.collection_id,
             collection_name=row.collection_name,
         )
@@ -63,6 +64,7 @@ def _search_documents(db: Session, user: User, term: str, limit: int) -> list[Se
             Document.id,
             Document.filename,
             Document.collection_id,
+            Document.created_at,
             Collection.name.label("collection_name"),
         )
         .join(Collection, Collection.id == Document.collection_id)
@@ -81,6 +83,7 @@ def _search_documents(db: Session, user: User, term: str, limit: int) -> list[Se
             id=row.id,
             label=row.filename,
             sublabel=row.collection_name,
+            timestamp=row.created_at,
             collection_id=row.collection_id,
             collection_name=row.collection_name,
         )
@@ -90,7 +93,7 @@ def _search_documents(db: Session, user: User, term: str, limit: int) -> list[Se
 
 def _search_collections(db: Session, user: User, term: str, limit: int) -> list[SearchItem]:
     stmt = (
-        select(Collection.id, Collection.name)
+        select(Collection.id, Collection.name, Collection.created_at)
         .where(
             Collection.user_id == user.id,
             Collection.deleted_at.is_(None),
@@ -105,6 +108,7 @@ def _search_collections(db: Session, user: User, term: str, limit: int) -> list[
             id=row.id,
             label=row.name,
             sublabel=None,
+            timestamp=row.created_at,
             collection_id=row.id,
             collection_name=row.name,
         )

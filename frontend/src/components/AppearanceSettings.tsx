@@ -72,7 +72,12 @@ export function AppearanceSettings({ preferences }: Props) {
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setTheme(option.value)}
+                  onClick={(event) =>
+                    setTheme(option.value, {
+                      x: event.clientX,
+                      y: event.clientY,
+                    })
+                  }
                   aria-pressed={active}
                   className={`rounded-lg px-5 py-1.5 text-sm font-medium transition duration-200 ease-out ${
                     active

@@ -12,7 +12,7 @@
 
     --paper: 247 248 251;
     --paper-card: 255 255 255;
-    --paper-deep: 235 238 244;
+    --paper-deep: 226 231 241;
     --paper-sunken: 241 244 248;
 
     --ink: 19 24 33;
@@ -22,7 +22,7 @@
 
     --accent: 79 70 229;
     --accent-dark: 67 56 202;
-    --accent-wash: 238 242 255;
+    --accent-wash: 221 230 255;
 
     /* 用户消息气泡：浅色用雾蓝底 + 深墨字，避免深色块过重 */
     --bubble: 215 228 242;
@@ -649,14 +649,14 @@
     box-shadow 220ms ease;
 }
 
-/* 资料集网格固定为 3 行高度，超出后内部滚动；循环滚动到底交给页面。 */
+/* 资料集网格固定为 3 行高度，超出后内部滚动；滚到底后由浏览器原生滚动链继续滚页面。 */
 .collection-list {
-  max-height: calc(3 * 208px + 2rem + 8px);
+  max-height: calc(3 * 208px + 2rem + 16px);
   grid-auto-rows: 208px;
-  padding: 4px;
+  /* 顶部多留 12px，卡片 hover 上移 8px 时不会被滚动容器裁掉。 */
+  padding: 12px 4px 4px;
   overflow-y: auto;
-  /* 列表自己滚；到边界由 useScrollBoundary 交给页面，关闭原生滚动链避免双重滚动。 */
-  overscroll-behavior-y: contain;
+  /* 列表内滚到底后交给浏览器原生滚动链，滚动页面。 */
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--ink-line)) transparent;
 }
@@ -685,20 +685,44 @@
 .collection-card:hover {
   z-index: 1;
   border-color: rgb(var(--accent) / 0.45);
-  box-shadow: 0 20px 44px -30px rgb(var(--accent) / 0.55);
-  transform: translateY(-4px);
-}
-
-/* 滚动列表内不随 hover 上下位移，避免滚动时卡片在指针下方反复跳动。 */
-.collection-list .collection-card:hover {
-  transform: none;
-  transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+  box-shadow:
+    0 28px 60px -28px rgb(var(--ink) / 0.42),
+    0 12px 28px -18px rgb(var(--accent) / 0.45);
+  transform: translateY(-8px);
 }
 
 .collection-card:hover::before {
   transform: scaleX(1);
+}
+
+/* Q 弹按压：先放大、再收缩、最后回弹。 */
+@keyframes elastic-pop {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.08);
+  }
+  58% {
+    transform: scale(0.94);
+  }
+  78% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.elastic-press {
+  animation: elastic-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elastic-press {
+    animation: none;
+  }
 }
 
 .prompt-chip {
@@ -794,10 +818,40 @@
   font-style: italic;
 }
 
-::view-transition-old(root),
+/* 主题切换：从点击位置扩散的柔边圆形遮罩，而不是硬裁切或整页淡化。 */
+@property --theme-reveal {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+  animation: none;
+  opacity: 1;
+}
+
 ::view-transition-new(root) {
-  animation-duration: 550ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2;
+  mask-image: radial-gradient(
+    circle at var(--theme-circle-x, 50%) var(--theme-circle-y, 50%),
+    #000 calc(var(--theme-reveal) * var(--theme-circle-radius, 150vmax)),
+    transparent calc(
+      var(--theme-reveal) * var(--theme-circle-radius, 150vmax) + 64px
+    )
+  );
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  animation: theme-circle-reveal 760ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes theme-circle-reveal {
+  from {
+    --theme-reveal: 0;
+  }
+  to {
+    --theme-reveal: 1;
+  }
 }
 
 /* 区块内部滚动，列表到底后由浏览器原生滚动链平滑交给页面。 */

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { documentFileUrl } from "../api/documents";
 import type { DocumentItem } from "../api/types";
 import { usePreview } from "../lib/previewContext";
-import { useScrollBoundary } from "../lib/useScrollBoundary";
 import { FileStatus } from "./FileStatus";
 import { ProgressMeter } from "./ProgressMeter";
 import { SourceImport } from "./SourceImport";
@@ -59,8 +58,6 @@ export function DocumentSection({
   const [query, setQuery] = useState("");
   const [selectionMode, setSelectionMode] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const fileListRef = useRef<HTMLUListElement>(null);
-  useScrollBoundary(fileListRef);
 
   const keyword = query.trim().toLowerCase();
   const visibleDocuments = keyword
@@ -297,7 +294,6 @@ export function DocumentSection({
         </div>
       ) : (
         <ul
-          ref={fileListRef}
           className="file-list mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1"
           aria-busy={reindexing}
         >

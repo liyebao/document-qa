@@ -13,6 +13,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import { searchAll, type SearchItem } from "../api/search";
+import { formatMessageTime } from "../lib/dateTime";
 import { groupSearchItems, searchItemPath, stepIndex } from "./sidebarSearchModel";
 
 /** 搜索请求的防抖时长：太短会打满接口，太长会让人觉得没反应。 */
@@ -422,11 +423,23 @@ export function SidebarSearch({
                       <span className="w-full truncate text-ui-sm font-medium">
                         {item.label}
                       </span>
-                      {item.sublabel ? (
-                        <span className="w-full truncate text-xs text-ink-mute">
-                          {item.sublabel}
-                        </span>
-                      ) : null}
+                      <span className="flex w-full items-center justify-between gap-2">
+                        {item.sublabel ? (
+                          <span className="min-w-0 flex-1 truncate text-xs text-ink-mute">
+                            {item.sublabel}
+                          </span>
+                        ) : (
+                          <span className="min-w-0 flex-1" />
+                        )}
+                        {item.timestamp ? (
+                          <time
+                            dateTime={item.timestamp}
+                            className="shrink-0 text-ui-2xs tabular-nums text-ink-mute"
+                          >
+                            {formatMessageTime(item.timestamp)}
+                          </time>
+                        ) : null}
+                      </span>
                     </button>
                   );
                 })}

@@ -559,6 +559,7 @@ export function ConversationPage() {
                 <button
                   type="submit"
                   disabled={!question.trim()}
+                  data-elastic
                   aria-label="发送"
                   title="发送"
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-paper transition duration-200 hover:bg-accent-dark disabled:cursor-not-allowed disabled:bg-ink-line disabled:text-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"

@@ -11,6 +11,7 @@ import trafilatura
 
 from app.core.errors import AppError
 from app.core.text_utils import clean_filename_part
+from app.services.parsers.html_text import blocks_from_html
 
 _MAX_BYTES = 5 * 1024 * 1024
 _MAX_REDIRECTS = 3
@@ -50,7 +51,12 @@ def _assert_public_host(hostname: str, port: int) -> tuple[str, ...]:
         except ValueError as exc:
             raise AppError("URL_FORBIDDEN", "网址解析结果不合法", 422) from exc
         if not _is_public_ip(ip):
-            raise AppError("URL_FORBIDDEN", "该网址指向内网或保留地址，已拒绝抓取", 422)
+            raise AppError(
+                "URL_FORBIDDEN",
+                f"该网址解析到 {ip}，属于内网或保留地址，已拒绝抓取"
+                "（如果站点确实公开，请换用域名可被正常解析的链接）",
+                422,
+            )
         addresses.append(str(ip))
     return tuple(addresses)
 
@@ -131,7 +137,8 @@ def _read_limited(response: httpx.Response) -> bytes:
 
 
 # 正文过短或几乎全是导航时，说明抽取失败；宁可报错，也不要存一份「只有页眉」的资料。
-MIN_ARTICLE_CHARS = 200
+# 短页面（示例页、纯声明页）内容本来就少，下限放到 60 字，导航判定仍然生效。
+MIN_ARTICLE_CHARS = 60
 _NAV_WORDS = ("首页", "登录", "注册", "个人中心", "无障碍", "退出", "简", "繁")
 
 
@@ -142,6 +149,30 @@ def _looks_like_navigation(text: str) -> bool:
     short_lines = sum(1 for line in lines if len(line) <= 12)
     nav_hits = sum(text.count(word) for word in _NAV_WORDS)
     return len(text) < 600 and (short_lines / len(lines) > 0.6 or nav_hits >= 3)
+
+
+def _dom_body(html: str) -> str:
+    """trafilatura 抽不出正文时的兜底：按 DOM 顺序取块并保留标题层级。
+
+    和文件上传走同一条路径（``blocks_from_html``），同一份页面「导入链接」
+    和「上传 HTML」才得到一致的内容。
+    """
+    try:
+        blocks = blocks_from_html(html)
+    except Exception:  # noqa: BLE001 - 兜底失败就当作没有正文
+        return ""
+    parts: list[str] = []
+    current = ""
+    for block in blocks:
+        text = block.text.strip()
+        if not text:
+            continue
+        leaf = (block.heading_path or "").split(" > ")[-1].strip()
+        if leaf and leaf != current:
+            parts.append(f"## {leaf}")
+            current = leaf
+        parts.append(text)
+    return "\n\n".join(parts).strip()
 
 
 def fetch_page(url: str) -> FetchedPage:
@@ -222,13 +253,19 @@ def fetch_page(url: str) -> FetchedPage:
                 include_comments=False,
                 include_tables=True,
             )
-        if not content or not content.strip():
+        body = (content or "").strip()
+        # 政府站、文库类页面常用脚本渲染正文，trafilatura 会返回空或一行标题；
+        # 这时用 DOM 兜底（同一份 HTML 上传时走的也是这条路）。
+        if len(body) < MIN_ARTICLE_CHARS or _looks_like_navigation(body):
+            fallback = _dom_body(html)
+            if len(fallback) > len(body):
+                body = fallback
+        if not body:
             raise AppError(
                 "URL_NO_CONTENT",
                 "未能从该网页提取正文，可能需要登录或是脚本渲染页面",
                 422,
             )
-        body = content.strip()
         if len(body) < MIN_ARTICLE_CHARS or _looks_like_navigation(body):
             raise AppError(
                 "URL_NO_CONTENT",

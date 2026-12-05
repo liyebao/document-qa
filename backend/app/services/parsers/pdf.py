@@ -19,6 +19,12 @@ from app.services.parsers.tables import blocks_from_rows
 
 _PAGE_NUMBER = re.compile(r"^[-—–\s]*\d{1,4}[-—–\s]*$")
 _PAGE_NUMBER_CN = re.compile(r"^第\s*\d+\s*页(?:\s*[/／]\s*共\s*\d+\s*页)?$")
+# 打印/保存网页得到的 PDF，每页页眉是「日期 + 站点标题」、页脚是「URL + 页码」。
+# 页脚页码会变，所以按去掉尾部页码后的文本统计重复，跨页出现才删。
+_TRAILING_PAGE_MARK = re.compile(r"[\s　]+\d{1,2}\s*[/／-]\s*\d{1,2}$")
+# 政府网页 PDF 会把「【第三十五条　理事长……】」这类目录锚点重复写进正文，
+# 它和真正的条标题同文，留着会让同一句话在块里出现两遍。
+_PAGE_ANCHOR = re.compile(r"^【\s*第\s*[〇零一二三四五六七八九十百千0-9]+\s*条[^】]*】$")
 # PDF 抽出的表格是「用两个以上空格对齐的列」，没有真正的表格结构。
 _COLUMN_SPLIT = re.compile(r"\s{2,}")
 _TABLE_MIN_ROWS = 2
@@ -60,8 +66,37 @@ def _looks_like_header(row: list[str]) -> bool:
     return not any(cell.replace(".", "").replace("%", "").isdigit() for cell in filled)
 
 
+def _line_key(line: str) -> str:
+    """去掉尾部页码后的行文本，用来判断「这行是不是每页都出现」。"""
+    return _TRAILING_PAGE_MARK.sub("", line.strip()).strip()
+
+
+def _repeated_line_keys(pages: list[list[str]]) -> set[str]:
+    """跨页重复出现的短行 = 页眉页脚，返回它们的归一化文本。
+
+    只在三页以上才启用：两页文档里同一行出现两次很可能就是正文。
+    """
+    if len(pages) < 3:
+        return set()
+    counts: dict[str, int] = {}
+    for lines in pages:
+        for key in {_line_key(line) for line in lines if line.strip()}:
+            counts[key] = counts.get(key, 0) + 1
+    threshold = max(3, int(len(pages) * 0.4))
+    return {key for key, count in counts.items() if count >= threshold and len(key) <= 120}
+
+
+def _clean_page_lines(lines: list[str], repeated: set[str]) -> list[str]:
+    """去掉跨页重复的页眉页脚和重复的目录锚点行。"""
+    return [
+        line
+        for line in lines
+        if not _PAGE_ANCHOR.match(line.strip()) and _line_key(line) not in repeated
+    ]
+
+
 def _blocks_from_page(
-    text: str,
+    text: str | list[str],
     page_number: int,
     stack: list[tuple[int, str]],
     table_state: dict[str, object] | None = None,
@@ -72,9 +107,9 @@ def _blocks_from_page(
     仍然继承该标题路径。``table_state`` 也跨页复用，用来把上一页表尾的
     表头带到下一页继续的表体上（跨页表格缝合）。
     """
+    raw_lines = text if isinstance(text, list) else text.split("\n")
     lines = [
-        collapse_article_prefix(collapse_repeated_text(line))
-        for line in text.split("\n")
+        collapse_article_prefix(collapse_repeated_text(line)) for line in raw_lines
     ]
     non_empty = [index for index, line in enumerate(lines) if line.strip()]
     edge_lines = set(non_empty[:2] + non_empty[-2:])
@@ -185,17 +220,27 @@ def parse_pdf(data: bytes | Path) -> list[TextBlock]:
     blocks: list[TextBlock] = []
     heading_stack: list[tuple[int, str]] = []
     table_state: dict[str, object] = {}
+    pages: list[list[str]] = []
     for page_number, page in enumerate(reader.pages, start=1):
         try:
             text = page.extract_text() or ""
         except Exception as exc:  # noqa: BLE001
             raise ParseError(f"PDF 第 {page_number} 页文本提取失败") from exc
         if not text:
+            pages.append([])
+            continue
+        pages.append(_despace_sparse_text(text).split("\n"))
+
+    # 先扫一遍全篇统计重复行（页眉页脚），再逐页解析：只看单页无法判断哪行是页眉。
+    repeated = _repeated_line_keys(pages)
+    for page_number, lines in enumerate(pages, start=1):
+        if not lines:
+            continue
+        kept = _clean_page_lines(lines, repeated)
+        if not any(line.strip() for line in kept):
             continue
         blocks.extend(
-            _blocks_from_page(
-                _despace_sparse_text(text), page_number, heading_stack, table_state
-            )
+            _blocks_from_page(kept, page_number, heading_stack, table_state)
         )
 
     if not blocks:

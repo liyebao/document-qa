@@ -12,7 +12,6 @@ import { Outlet, useLocation } from "react-router-dom";
 import { AnswerToast } from "../components/AnswerToast";
 import { PreviewProvider } from "../components/PreviewProvider";
 import { ReindexToast } from "../components/ReindexToast";
-import { usePageWheelFallback } from "../lib/useScrollBoundary";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { useRecentConversations } from "./recent";
 import { BrandMark, Sidebar } from "./Sidebar";
@@ -61,7 +60,28 @@ export function AppLayout() {
 
   const isConversation = /^\/conversations\/[^/]+/.test(pathname);
   const pageScrollRef = useRef<HTMLDivElement>(null);
-  usePageWheelFallback(pageScrollRef, !isConversation);
+
+  useEffect(() => {
+    const handleElasticPress = (event: PointerEvent) => {
+      const target = (event.target as Element | null)?.closest<HTMLElement>(
+        "[data-elastic]",
+      );
+      if (!target || target.hasAttribute("disabled")) {
+        return;
+      }
+      target.classList.remove("elastic-press");
+      // 强制重排，让连续点击也能重新播放同一段 keyframes。
+      void target.offsetWidth;
+      target.classList.add("elastic-press");
+      target.addEventListener(
+        "animationend",
+        () => target.classList.remove("elastic-press"),
+        { once: true },
+      );
+    };
+    document.addEventListener("pointerdown", handleElasticPress);
+    return () => document.removeEventListener("pointerdown", handleElasticPress);
+  }, []);
   const activeSidebarWidth = sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : sidebarWidth;
   // 宽度按真实像素控制，拖拽上限才能稳定地为右侧主内容保留空间。
   const sidebarStyle = {
@@ -354,7 +374,10 @@ export function AppLayout() {
                 <Outlet />
               </div>
             ) : (
-              <div ref={pageScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              <div
+                ref={pageScrollRef}
+                className="min-h-0 flex-1 overflow-y-auto"
+              >
                 <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 py-6 sm:px-7 md:px-10 md:py-9">
                   <Outlet />
                 </div>

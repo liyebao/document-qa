@@ -1,6 +1,7 @@
 """搜索结果的响应结构。"""
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -15,6 +16,7 @@ class SearchItem(BaseModel):
     id: uuid.UUID
     label: str
     sublabel: str | None = None
+    timestamp: datetime | None = None
     collection_id: uuid.UUID | None = None
     collection_name: str | None = None
 

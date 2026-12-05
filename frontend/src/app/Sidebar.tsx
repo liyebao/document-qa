@@ -351,7 +351,9 @@ function ThemeSwitch() {
           <button
             key={value}
             type="button"
-            onClick={() => setThemeMode(value)}
+            onClick={(event) =>
+              setThemeMode(value, { x: event.clientX, y: event.clientY })
+            }
             aria-pressed={active}
             className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition duration-200 ease-out ${
               active
@@ -375,7 +377,9 @@ function ThemeToggleRail() {
   return (
     <button
       type="button"
-      onClick={toggleThemeMode}
+      onClick={(event) =>
+        toggleThemeMode({ x: event.clientX, y: event.clientY })
+      }
       aria-label={label}
       data-tip={label}
       className={`${RAIL_BUTTON} rail-tip mb-2`}

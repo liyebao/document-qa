@@ -10,6 +10,8 @@ export interface SearchItem {
   id: string;
   label: string;
   sublabel?: string | null;
+  /** 对话为最近活动时间，文件/资料集为创建时间。 */
+  timestamp?: string | null;
   collection_id?: string | null;
   collection_name?: string | null;
 }

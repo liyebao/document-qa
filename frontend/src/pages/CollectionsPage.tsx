@@ -9,7 +9,6 @@ import { notifyConversationsChanged } from "../app/recent";
 import { useFocusTrap } from "../app/useFocusTrap";
 import { selectionForVisible } from "../lib/collectionSelection";
 import { formatDate, formatDateTime } from "../lib/dateTime";
-import { useScrollBoundary } from "../lib/useScrollBoundary";
 import { Select } from "../components/Select";
 
 type TabKey = "all" | "filled" | "empty" | "recent";
@@ -101,8 +100,6 @@ export function CollectionsPage() {
   const [items, setItems] = useState<CollectionSummary[]>([]);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
-  const listRef = useRef<HTMLUListElement>(null);
-  useScrollBoundary(listRef, !loading);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("all");
@@ -347,6 +344,7 @@ export function CollectionsPage() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
+              data-elastic
               className="btn-primary h-10 px-4.5"
             >
               <PlusIcon />
@@ -575,6 +573,7 @@ export function CollectionsPage() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
+              data-elastic
               className="btn-primary mt-6"
             >
               <PlusIcon />
@@ -584,7 +583,6 @@ export function CollectionsPage() {
         </div>
       ) : (
         <ul
-          ref={listRef}
           className="collection-list mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
         >
           {visible.map((item, index) => {
@@ -781,6 +779,7 @@ export function CollectionsPage() {
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
+                  data-elastic
                   className="btn-ghost px-4 text-sm"
                 >
                   取消
@@ -788,6 +787,7 @@ export function CollectionsPage() {
                 <button
                   type="submit"
                   disabled={busy || !name.trim()}
+                  data-elastic
                   className="btn-primary px-4 text-sm"
                 >
                   {busy ? "正在创建…" : "创建"}

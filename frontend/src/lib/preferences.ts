@@ -1,6 +1,7 @@
 /** 主题、字号等本地偏好与订阅。 */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * 外观偏好（主题 + 字号）只影响当前浏览器，全部落在 localStorage：
@@ -9,6 +10,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
  *   所以 rem 单位排版的文字与间距会一起等比缩放。
  */
 export type ThemeMode = "light" | "dark";
+export interface ThemeOrigin {
+  x: number;
+  y: number;
+}
 
 export const THEME_STORAGE_KEY = "kb:theme";
 export const FONT_SCALE_STORAGE_KEY = "kb:font-scale";
@@ -125,27 +130,45 @@ function getServerTheme(): ThemeMode {
   return DEFAULT_THEME;
 }
 
-export function setThemeMode(theme: ThemeMode): void {
+export function setThemeMode(theme: ThemeMode, origin?: ThemeOrigin): void {
   if (getThemeState() === theme) {
     return;
   }
   themeState = theme;
-  // 整页交叉淡化，让眼睛有时间适应明暗变化；不支持的浏览器直接切换。
+  const notify = () => themeListeners.forEach((listener) => listener());
+  // 从点击位置用圆形裁剪展开新主题；不支持 View Transition 时直接切换。
   if (
     typeof document !== "undefined" &&
     "startViewTransition" in document &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
-    document.startViewTransition(() => applyTheme(theme));
+    const x = origin?.x ?? window.innerWidth / 2;
+    const y = origin?.y ?? window.innerHeight / 2;
+    const radius =
+      Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+      ) + 24;
+    const root = document.documentElement;
+    root.style.setProperty("--theme-circle-x", `${x}px`);
+    root.style.setProperty("--theme-circle-y", `${y}px`);
+    root.style.setProperty("--theme-circle-radius", `${radius}px`);
+    document.startViewTransition(() => {
+      // 新主题的 DOM 必须在快照前同步完成，否则会先截到旧主题再闪一下。
+      flushSync(() => {
+        applyTheme(theme);
+        notify();
+      });
+    });
   } else {
     applyTheme(theme);
+    notify();
   }
   saveTheme(theme);
-  themeListeners.forEach((listener) => listener());
 }
 
-export function toggleThemeMode(): void {
-  setThemeMode(getThemeState() === "dark" ? "light" : "dark");
+export function toggleThemeMode(origin?: ThemeOrigin): void {
+  setThemeMode(getThemeState() === "dark" ? "light" : "dark", origin);
 }
 
 export function useThemeMode(): ThemeMode {
@@ -161,7 +184,7 @@ export function initializePreferences(): void {
 export interface AppPreferences {
   theme: ThemeMode;
   fontScale: number;
-  setTheme: (theme: ThemeMode) => void;
+  setTheme: (theme: ThemeMode, origin?: ThemeOrigin) => void;
   setFontScale: (scale: number) => void;
   resetAppearance: () => void;
 }

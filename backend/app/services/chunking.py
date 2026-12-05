@@ -155,6 +155,24 @@ def _leaf_heading(heading_path: str) -> str:
     return parts[-1] if parts else ""
 
 
+_ARTICLE_HEADING = re.compile(r"^第\s*[〇零一二三四五六七八九十百千0-9]+\s*条")
+_STRUCTURE_HEADING = re.compile(r"^第\s*[〇零一二三四五六七八九十百千0-9]+\s*(章|节|篇|部分)")
+
+
+def _structural_key(heading_path: str) -> str:
+    """章节路径里最近一个「章/节/条」级标题，用来决定要不要切块。
+
+    条内分项（``（三）……``）也会进 heading_path，但它不是独立知识点：
+    在这里切开会让同一条被劈成两块，前半截列到（二）、后半截从（三）开始，
+    于是「第三十三条是什么」和「第1和第33条是什么」两个问法看到的内容不一样。
+    """
+    parts = [part.strip() for part in (heading_path or "").split(">") if part.strip()]
+    for part in reversed(parts):
+        if _ARTICLE_HEADING.match(part) or _STRUCTURE_HEADING.match(part):
+            return part
+    return parts[-1] if parts else ""
+
+
 def _make_chunk(
     blocks: list[TextBlock], ordinal: int, *, document_title: str = ""
 ) -> ChunkData:
@@ -247,7 +265,16 @@ def chunk_blocks(
                 and buffer[-1].heading_path
                 and block.heading_path != buffer[-1].heading_path
             )
-            if heading_changed and _buffer_tokens(buffer) >= heading_threshold:
+            structural_change = heading_changed and _structural_key(
+                block.heading_path
+            ) != _structural_key(buffer[-1].heading_path)
+            # 幻灯片等按页组织的资料（阈值 0）任何标题变化都切；法律条文这类长文本
+            # 只在条/章级变化时切，分项不切，保证同一条落在同一块里。
+            if (
+                heading_changed
+                and _buffer_tokens(buffer) >= heading_threshold
+                and (structural_change or heading_threshold <= 0)
+            ):
                 chunks.append(_make_chunk(buffer, len(chunks), document_title=document_title))
                 buffer = []
             elif (

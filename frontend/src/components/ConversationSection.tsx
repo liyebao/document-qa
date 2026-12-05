@@ -1,10 +1,8 @@
 /** 资料集下的会话列表。 */
 
-import { useRef } from "react";
 import { Link } from "react-router-dom";
 import type { ConversationSummary } from "../api/types";
 import { formatDateTime } from "../lib/dateTime";
-import { useScrollBoundary } from "../lib/useScrollBoundary";
 
 interface Props {
   conversations: ConversationSummary[];
@@ -13,9 +11,6 @@ interface Props {
 }
 
 export function ConversationSection({ conversations, onCreate, onDelete }: Props) {
-  const listRef = useRef<HTMLDivElement>(null);
-  useScrollBoundary(listRef);
-
   return (
     <section className="surface collection-section flex max-h-[min(72dvh,46rem)] min-h-0 flex-col p-6 sm:p-7">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
@@ -64,7 +59,6 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
         </div>
       ) : (
         <div
-          ref={listRef}
           className="conversation-list mt-3 min-h-0 flex-1 overflow-y-auto pr-1"
         >
           <ul className="space-y-2.5">

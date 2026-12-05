@@ -120,6 +120,33 @@ SHORT_QUERY_INSUFFICIENT_TEXT = (
 # 用户看到的是一段没有结尾的答案，所以回答路径单独放宽预算。
 ANSWER_MAX_TOKENS = 2400
 
+# 「依据」小节最多列 6 条：再多用户读不完，也没法逐条核对。
+MAX_EVIDENCE_BULLETS = 6
+
+_REFUSAL_PREFIXES = (
+    "当前资料无法确认",
+    "当前资料中没有",
+    "资料中没有",
+    "没有找到相关",
+    "无法确认",
+)
+
+
+def _is_pure_refusal(answer: str) -> bool:
+    """整段只是「查不到」、没有证据小节时，不该再挂一堆检索噪声当引用。"""
+    head = answer.strip()[:60]
+    if not any(prefix in head for prefix in _REFUSAL_PREFIXES):
+        return False
+    return "依据" not in answer
+
+
+def _drop_refusal_citations(answer: str, used: list[int]) -> tuple[str, list[int]]:
+    """拒答时清空引用并去掉正文里的 [n] 标记，避免引用与结论互相打脸。"""
+    if not used or not _is_pure_refusal(answer):
+        return answer, used
+    cleaned = re.sub(r"\s*\[[0-9]+\]", "", answer).strip()
+    return cleaned, []
+
 logger = logging.getLogger(__name__)
 
 
@@ -255,20 +282,26 @@ def _tidy_answer(answer: str, question: str) -> str:
     bullets = 0
     skipping = False
     skipped = 0
+    # 只在「依据」小节里限制条数：补充说明、结论、下一步都有自己的信息量，
+    # 一起计数会把「- （其余 2 条依据已省略）」这种孤立行留在答案末尾。
+    in_evidence = False
     for line in lines:
         stripped = line.strip()
-        if stripped.startswith("补充说明"):
+        if stripped.startswith("依据") and not stripped.startswith("依据不足"):
+            in_evidence = True
+        elif stripped.startswith(("补充说明", "以上信息", "总结", "#")):
             if skipping:
                 trimmed.append(f"- （其余 {skipped} 条依据已省略）")
+                trimmed.append("")
                 skipping = False
-            trimmed.append(line)
-            continue
-        if stripped.startswith(("- ", "* ")):
+                skipped = 0
+            in_evidence = False
+        if stripped.startswith(("- ", "* ")) and in_evidence:
             if skipping:
                 skipped += 1
                 continue
             bullets += 1
-            if bullets > 6:
+            if bullets > MAX_EVIDENCE_BULLETS:
                 skipping = True
                 skipped += 1
                 continue
@@ -277,6 +310,7 @@ def _tidy_answer(answer: str, question: str) -> str:
         elif skipping and stripped:
             trimmed.append(f"- （其余 {skipped} 条依据已省略）")
             skipping = False
+            skipped = 0
         trimmed.append(line)
     if skipping:
         trimmed.append(f"- （其余 {skipped} 条依据已省略）")
@@ -658,6 +692,7 @@ def stream_answer(
 
         cleaned, used = validate_citations("".join(parts), len(agent.evidence))
         cleaned = _tidy_answer(cleaned, question)
+        cleaned, used = _drop_refusal_citations(cleaned, used)
         if not cleaned:
             _save_assistant_message(
                 conversation_id, "回答生成失败，请稍后重试。", MESSAGE_STATUS_FAILED
@@ -844,6 +879,7 @@ def answer_question(
 
         cleaned, used = validate_citations(answer, len(agent.evidence))
         cleaned = _tidy_answer(cleaned, question)
+        cleaned, used = _drop_refusal_citations(cleaned, used)
         if not cleaned:
             raise AppError("CONVERSATION_FAILED", "回答生成失败，请稍后重试", 502)
         _log_answer_warnings(cleaned, used, agent)
