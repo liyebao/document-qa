@@ -54,7 +54,7 @@ function ChevronIcon({ open }: { open: boolean }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+      className={`h-3 w-3 shrink-0 transition-transform duration-150 ${
         open ? "rotate-180" : ""
       }`}
     >
@@ -184,10 +184,10 @@ export function ChatModelPicker() {
         aria-expanded={open}
         aria-label={current ? `回答模型：${current.model}` : "选择回答模型"}
         title={current ? `${current.provider_label} · ${current.model}` : "选择回答模型"}
-        className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition duration-200 ease-out ${
+        className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition duration-200 ease-out ${
           open
-            ? "bg-accent-wash text-accent"
-            : "text-ink-soft hover:bg-paper hover:text-ink"
+            ? "border-accent/25 bg-accent/10 text-accent"
+            : "border-ink-line/70 bg-paper-card/60 text-ink-soft hover:border-accent/30 hover:text-ink"
         }`}
       >
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-jade" />
@@ -203,8 +203,8 @@ export function ChatModelPicker() {
       </button>
 
       {open ? (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-line bg-paper-card p-1.5 shadow-lift">
-          <div className="flex items-start justify-between gap-3 border-b border-ink-line px-3.5 py-2.5">
+        <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-line/80 bg-paper-card/95 p-1.5 shadow-glass backdrop-blur-xl">
+          <div className="flex items-start justify-between gap-3 border-b border-ink-line px-3 py-2">
             <div>
               <p className="text-sm font-semibold text-ink">回答模型</p>
               <p className="mt-0.5 text-ui-xs text-ink-mute">
@@ -258,7 +258,7 @@ export function ChatModelPicker() {
                   aria-checked={option.active}
                   disabled={switchingId !== null}
                   onClick={() => void selectModel(option)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition ${
                     option.active
                       ? "bg-accent-wash"
                       : "hover:bg-paper disabled:cursor-not-allowed disabled:opacity-60"

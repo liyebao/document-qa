@@ -127,7 +127,7 @@ export function ReindexToast() {
       aria-live="polite"
       className="fixed bottom-40 left-1/2 z-[66] w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 animate-rise"
     >
-      <div className="surface flex items-start gap-3 p-3.5 shadow-lift">
+      <div className="surface flex items-start gap-3 p-3 shadow-lift">
         <span
           aria-hidden="true"
           className={`mt-1.5 size-2 shrink-0 rounded-full ${finished ? "bg-jade" : "bg-vermilion"}`}
@@ -161,7 +161,7 @@ export function ReindexToast() {
           <svg
             viewBox="0 0 20 20"
             aria-hidden="true"
-            className="h-3.5 w-3.5"
+            className="h-3 w-3"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.8"

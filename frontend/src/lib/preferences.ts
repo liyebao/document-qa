@@ -28,8 +28,8 @@ export const DEFAULT_THEME: ThemeMode = "light";
 const FONT_SCALE_CSS_VAR = "--ui-font-scale";
 
 const THEME_COLOR_META: Record<ThemeMode, string> = {
-  light: "#FFFFFF",
-  dark: "#0F1218",
+  light: "#F4F6FB",
+  dark: "#07090F",
 };
 
 /** 纯函数：把任意输入夹到合法范围并按步长取整，避免浮点尾巴写进界面。 */
@@ -86,7 +86,7 @@ export function applyTheme(theme: ThemeMode): void {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
-  root.style.backgroundColor = theme === "dark" ? "#0f1218" : "#f7f8fb";
+  root.style.backgroundColor = theme === "dark" ? "#07090f" : "#f4f6fb";
   // 移动端地址栏跟着变色；没有该 meta 时静默跳过。
   document
     .querySelector('meta[name="theme-color"]')
@@ -153,13 +153,20 @@ export function setThemeMode(theme: ThemeMode, origin?: ThemeOrigin): void {
     root.style.setProperty("--theme-circle-x", `${x}px`);
     root.style.setProperty("--theme-circle-y", `${y}px`);
     root.style.setProperty("--theme-circle-radius", `${radius}px`);
-    document.startViewTransition(() => {
-      // 新主题的 DOM 必须在快照前同步完成，否则会先截到旧主题再闪一下。
-      flushSync(() => {
-        applyTheme(theme);
-        notify();
+    try {
+      document.startViewTransition(() => {
+        // 新主题的 DOM 必须在快照前同步完成，否则会先截到旧主题再闪一下。
+        flushSync(() => {
+          applyTheme(theme);
+          notify();
+        });
       });
-    });
+    } catch {
+      // 上一个过渡还没结束就又切主题时 startViewTransition 会抛错，
+      // 这时直接落地新主题，避免内存、DOM 与本地存储三者不一致。
+      applyTheme(theme);
+      notify();
+    }
   } else {
     applyTheme(theme);
     notify();

@@ -9,9 +9,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { Menu, Plus } from "lucide-react";
 import { AnswerToast } from "../components/AnswerToast";
 import { PreviewProvider } from "../components/PreviewProvider";
 import { ReindexToast } from "../components/ReindexToast";
+import { ToastHost } from "../components/ToastHost";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { useRecentConversations } from "./recent";
 import { BrandMark, Sidebar } from "./Sidebar";
@@ -183,9 +185,18 @@ export function AppLayout() {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setDrawerOpen(false);
+      if (event.key !== "Escape") {
+        return;
       }
+      // 焦点在弹窗里时，Esc 只该关弹窗，不要把抽屉一起收起。
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest('[aria-modal="true"]') &&
+        !drawerPanelRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setDrawerOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -293,7 +304,7 @@ export function AppLayout() {
             role="dialog"
             aria-modal="true"
             aria-label="侧边导航"
-            className="relative flex h-full w-[86%] max-w-[320px] animate-slide-in flex-col bg-paper-card shadow-lift"
+            className="relative flex h-full w-[86%] max-w-[320px] animate-slide-in flex-col bg-paper-card/95 shadow-lift backdrop-blur-xl"
           >
             <Sidebar
               pathname={pathname}
@@ -314,7 +325,7 @@ export function AppLayout() {
         className="flex min-h-0 min-w-0 flex-1 flex-col"
         aria-hidden={drawerOpen ? true : undefined}
       >
-        <header className="flex shrink-0 items-center gap-2 border-b border-ink-line bg-paper-card/95 px-3 py-2.5 backdrop-blur md:hidden">
+        <header className="flex shrink-0 items-center gap-2 border-b border-ink-line/70 bg-paper-card/80 px-3 py-2 backdrop-blur-xl md:hidden">
           <button
             type="button"
             ref={hamburgerRef}
@@ -322,19 +333,9 @@ export function AppLayout() {
             aria-label="打开导航"
             aria-expanded={drawerOpen}
             aria-controls="app-sidebar"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper-deep hover:text-ink"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="h-5 w-5"
-            >
-              <path d="M4 7h16M4 12h16M4 17h10" />
-            </svg>
+            <Menu className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
           </button>
 
           <div className="min-w-0 flex-1">
@@ -345,19 +346,9 @@ export function AppLayout() {
             type="button"
             onClick={openNewConversation}
             aria-label="新建对话"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-white shadow-sm transition hover:bg-accent-dark"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-white shadow-[0_10px_24px_-16px_rgb(var(--accent)/0.9)] transition hover:bg-accent-dark"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="h-4 w-4"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
           </button>
         </header>
 
@@ -374,10 +365,7 @@ export function AppLayout() {
                 <Outlet />
               </div>
             ) : (
-              <div
-                ref={pageScrollRef}
-                className="min-h-0 flex-1 overflow-y-auto"
-              >
+              <div ref={pageScrollRef} className="min-h-0 flex-1 overflow-y-auto">
                 <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-4 py-6 sm:px-7 md:px-10 md:py-9">
                   <Outlet />
                 </div>
@@ -398,6 +386,8 @@ export function AppLayout() {
       {/* 后台任务提醒：回答结束与索引重建完成都不受当前页面影响。 */}
       <AnswerToast />
       <ReindexToast />
+      {/* 操作结果反馈：保存、删除、撤销等轻量提示统一走这里。 */}
+      <ToastHost />
     </div>
   );
 }

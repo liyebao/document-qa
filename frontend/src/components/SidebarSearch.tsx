@@ -11,6 +11,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { Search, X } from "lucide-react";
 import { errorMessage } from "../api/client";
 import { searchAll, type SearchItem } from "../api/search";
 import { formatMessageTime } from "../lib/dateTime";
@@ -244,19 +245,11 @@ export function SidebarSearch({
           className={`search-reveal relative${closing ? " search-collapse" : ""}`}
           aria-hidden={closing}
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <Search
             aria-hidden="true"
+            strokeWidth={1.7}
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m16.5 16.5 4 4" />
-          </svg>
+          />
           <label htmlFor={inputId} className="sr-only">
             搜索对话、文件与资料集
           </label>
@@ -317,17 +310,7 @@ export function SidebarSearch({
             onClick={collapseSearch}
             className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-mute transition hover:bg-paper-deep hover:text-ink"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="h-3.5 w-3.5"
-            >
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <X aria-hidden="true" strokeWidth={1.9} className="h-3 w-3" />
           </button>
         </div>
       ) : (
@@ -341,25 +324,13 @@ export function SidebarSearch({
             setEditable(true);
             window.setTimeout(() => localInputRef.current?.focus(), 0);
           }}
-          className="group flex h-10 w-full items-center gap-2.5 rounded-xl border border-transparent px-3 text-left text-ui-sm text-ink-mute transition duration-200 ease-out hover:border-ink-line hover:bg-paper-card/70 hover:text-ink"
+          className="group flex h-10 w-full items-center gap-2 rounded-xl border border-ink-line/70 bg-paper-card/45 px-3 text-left text-ui-sm text-ink-mute transition duration-200 ease-out hover:border-accent/30 hover:bg-paper-card/80 hover:text-ink"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m16.5 16.5 4 4" />
-          </svg>
+          <Search aria-hidden="true" strokeWidth={1.7} className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">搜索对话、文件</span>
           <span
             aria-hidden="true"
-            className="rounded-md border border-ink-line px-1.5 py-0.5 font-mono text-ui-2xs text-ink-mute"
+            className="rounded-md border border-ink-line/80 bg-paper-sunken/80 px-1.5 py-0.5 font-mono text-ui-2xs text-ink-mute"
           >
             Ctrl K
           </span>
@@ -367,7 +338,7 @@ export function SidebarSearch({
       )}
 
       {showPanel ? (
-        <div className="search-results absolute left-2 right-2 top-full z-30 mt-1 overflow-hidden rounded-xl border border-ink-line bg-paper shadow-card">
+        <div className="search-results absolute left-2 right-2 top-full z-30 mt-1 overflow-hidden rounded-xl border border-ink-line/80 bg-paper-card/95 shadow-glass backdrop-blur-xl">
           <div
             id={listboxId}
             role="listbox"

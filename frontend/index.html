@@ -12,17 +12,18 @@
       name="description"
       content="个人知识库问答助手：上传 PDF、DOCX、Markdown，围绕自己的资料提问，并核对原文引用。"
     />
-    <meta name="theme-color" content="#F7F8FB" />
+    <meta name="theme-color" content="#F4F6FB" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M6 4 16 13 26 4M16 13v16M4 11 9 25 16 13 23 26 28 10' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
     />
     <title>个人知识库问答助手</title>
     <script>
-      // 先于首帧读取本地主题偏好，避免深色模式刷新时先渲染浅色再切换（FOUC）。
+      // 先于首帧读取本地主题偏好，避免深浅主题切换时先渲染另一套配色（FOUC）。
+      // 未设置偏好时保持浅色默认；只有用户主动选过深色才进入深空暗色。
       try {
         const dark = localStorage.getItem("kb:theme") === "dark";
-        document.documentElement.style.backgroundColor = dark ? "#0f1218" : "#f7f8fb";
+        document.documentElement.style.backgroundColor = dark ? "#07090f" : "#f4f6fb";
         if (dark) {
           document.documentElement.dataset.theme = "dark";
           document.documentElement.style.colorScheme = "dark";

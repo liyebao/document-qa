@@ -281,12 +281,17 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
         aria-label={`${request.filename} 预览`}
         // 宽度由 PreviewProvider 的 --preview-width 控制（分隔条可拖），
         // 再叠 min/max 兜底，防止拖到任意一边看不见。
-        className="fixed inset-0 z-50 flex w-full flex-col bg-paper-card md:static md:z-auto md:w-[var(--preview-width)] md:min-w-[320px] md:max-w-[72%] md:shrink-0 md:rounded-2xl md:border md:border-ink-line md:shadow-card"
+        className="fixed inset-0 z-50 flex w-full flex-col bg-paper-card/95 backdrop-blur-xl md:static md:z-auto md:w-[var(--preview-width)] md:min-w-[320px] md:max-w-[72%] md:shrink-0 md:rounded-2xl md:border md:border-ink-line/70 md:shadow-glass"
       >
-        <header className="flex shrink-0 items-start gap-3 border-b border-ink-line px-4 py-3">
+        <header className="flex shrink-0 items-start gap-3 border-b border-ink-line/70 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink">{request.filename}</p>
-            <p className="mt-0.5 text-xs text-ink-mute">
+            <p className="flex items-center gap-2">
+              <span className="lab-badge shrink-0 uppercase">{format || "FILE"}</span>
+              <span className="truncate text-sm font-semibold text-ink">
+                {request.filename}
+              </span>
+            </p>
+            <p className="mt-1 font-mono text-ui-xs text-ink-mute">
               {request.location || "原文件预览"}
               {!located ? " · 未能在页面中定位到引用位置" : ""}
             </p>
@@ -295,7 +300,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
             href={src}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 text-xs font-medium text-accent transition hover:text-accent-dark"
+            className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition hover:bg-accent/10"
           >
             {unsupported || originalView ? "下载原文件" : "新窗口"} ↗
           </a>
@@ -327,7 +332,7 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
               </p>
               <a
                 href={fileUrl}
-                className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-dark"
+                className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-dark"
               >
                 打开原文件 ↓
               </a>
@@ -396,11 +401,9 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
         </div>
 
         {!unsupported && request.highlightText ? (
-          <footer className="shrink-0 border-t border-ink-line bg-paper px-4 py-3">
-            <p className="text-xs font-semibold text-ink-mute">
-              引用片段 · {request.location}
-            </p>
-            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink-soft">
+          <footer className="shrink-0 border-t border-ink-line/70 bg-paper-sunken/60 px-4 py-3 backdrop-blur-sm">
+            <p className="eyebrow">引用片段 · {request.location}</p>
+            <p className="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-ink-soft">
               <mark className="rounded bg-ochre/25 px-0.5 text-ink">
                 {request.highlightText}
               </mark>

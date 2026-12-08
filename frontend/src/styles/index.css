@@ -10,34 +10,40 @@
   :root {
     color-scheme: light;
 
-    --paper: 247 248 251;
+    --paper: 244 246 251;
     --paper-card: 255 255 255;
-    --paper-deep: 226 231 241;
-    --paper-sunken: 241 244 248;
+    --paper-deep: 232 237 246;
+    --paper-sunken: 238 242 248;
 
-    --ink: 19 24 33;
-    --ink-soft: 62 71 86;
-    --ink-mute: 108 117 132;
-    --ink-line: 222 227 235;
+    --ink: 15 23 42;
+    --ink-soft: 51 65 85;
+    /* muted 文本在浅色下需要 ≥4.5:1：原来的 slate-500 只有 4.4:1，提到 5.6:1。 */
+    --ink-mute: 88 101 122;
+    --ink-line: 226 232 240;
+
+    /* Material 3 海拔：key + ambient 双层，浅色用更轻的透明度。 */
+    --elev-1: 0 1px 2px rgb(15 23 42 / 0.16), 0 1px 3px 1px rgb(15 23 42 / 0.07);
+    --elev-2: 0 1px 2px rgb(15 23 42 / 0.16), 0 2px 6px 2px rgb(15 23 42 / 0.09);
+    --elev-3: 0 1px 3px rgb(15 23 42 / 0.18), 0 4px 8px 3px rgb(15 23 42 / 0.11);
 
     --accent: 79 70 229;
     --accent-dark: 67 56 202;
-    --accent-wash: 221 230 255;
+    --accent-wash: 238 242 255;
 
-    /* 用户消息气泡：浅色用雾蓝底 + 深墨字，避免深色块过重 */
-    --bubble: 215 228 242;
-    --bubble-text: 31 45 61;
-    --bubble-border: 190 208 227;
+    /* 用户消息气泡：浅色用微靛蓝玻璃胶囊 */
+    --bubble: 238 242 255;
+    --bubble-text: 30 41 59;
+    --bubble-border: 199 210 254;
 
-    --vermilion: 211 59 66;
-    --vermilion-dark: 174 42 50;
-    --vermilion-wash: 255 235 237;
+    --vermilion: 225 29 72;
+    --vermilion-dark: 190 18 60;
+    --vermilion-wash: 255 241 242;
 
-    --jade: 12 148 136;
-    --jade-wash: 224 247 243;
+    --jade: 13 148 136;
+    --jade-wash: 240 253 250;
 
-    --ochre: 194 130 4;
-    --ochre-wash: 255 245 218;
+    --ochre: 217 119 6;
+    --ochre-wash: 255 251 235;
 
     /* 代码块语法高亮 */
     --hl-text: #4b5870;
@@ -60,32 +66,38 @@
   html[data-theme="dark"] {
     color-scheme: dark;
 
-    --paper: 10 13 18;
-    --paper-card: 18 23 31;
-    --paper-deep: 29 36 47;
-    --paper-sunken: 14 19 26;
+    --paper: 7 9 15;
+    --paper-card: 15 20 30;
+    --paper-deep: 23 30 44;
+    --paper-sunken: 11 15 23;
 
-    --ink: 237 241 247;
-    --ink-soft: 181 191 205;
-    --ink-mute: 135 146 162;
-    --ink-line: 43 52 66;
+    --ink: 241 245 249;
+    --ink-soft: 148 163 184;
+    /* 深色下原来的 slate-500 只有 3.9~4.2:1，提到 5:1 以上并仍低于 ink-soft。 */
+    --ink-mute: 125 138 160;
+    --ink-line: 30 41 59;
+
+    /* 深色下阴影几乎看不见，用更深的黑把层级拉开。 */
+    --elev-1: 0 1px 2px rgb(0 0 0 / 0.45), 0 1px 3px 1px rgb(0 0 0 / 0.3);
+    --elev-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 2px 6px 2px rgb(0 0 0 / 0.35);
+    --elev-3: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 8px 3px rgb(0 0 0 / 0.4);
 
     --accent: 129 140 248;
     --accent-dark: 165 180 252;
     --accent-wash: 39 42 79;
 
-    --bubble: 58 75 99;
+    --bubble: 39 48 76;
     --bubble-text: 241 245 249;
-    --bubble-border: 86 105 132;
+    --bubble-border: 79 94 136;
 
     --vermilion: 248 113 122;
     --vermilion-dark: 252 165 171;
     --vermilion-wash: 63 29 36;
 
-    --jade: 94 234 212;
-    --jade-wash: 20 55 51;
+    --jade: 45 212 191;
+    --jade-wash: 17 48 46;
 
-    --ochre: 251 191 80;
+    --ochre: 251 191 36;
     --ochre-wash: 58 45 20;
 
     --hl-text: #c3cbdc;
@@ -118,16 +130,23 @@
     @apply bg-paper font-sans text-ink antialiased;
     background-image: radial-gradient(
         circle at 82% -10%,
-        rgb(var(--accent) / 0.07),
-        transparent 34rem
+        rgb(var(--accent) / 0.08),
+        transparent 38rem
       ),
-      linear-gradient(rgb(var(--ink-line) / 0.22) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(var(--ink-line) / 0.22) 1px, transparent 1px);
+      radial-gradient(
+        circle at 12% 18%,
+        rgb(var(--jade) / 0.05),
+        transparent 28rem
+      ),
+      linear-gradient(rgb(var(--ink-line) / 0.32) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--ink-line) / 0.32) 1px, transparent 1px);
     background-size:
       auto,
-      48px 48px,
-      48px 48px;
+      auto,
+      44px 44px,
+      44px 44px;
     background-position:
+      0 0,
       0 0,
       -1px -1px,
       -1px -1px;
@@ -239,19 +258,19 @@
   }
 
   .field {
-    @apply flow-field w-full rounded-lg border border-ink-line bg-paper-card px-3.5 py-2.5 text-sm text-ink outline-none transition duration-200 ease-out placeholder:text-ink-mute hover:border-ink-mute/40 focus:border-accent/30 focus:ring-0;
+    @apply flow-field w-full rounded-lg border border-ink-line bg-paper-card px-4 py-3 text-sm text-ink outline-none transition duration-200 ease-out placeholder:text-ink-mute hover:border-ink-mute/40 focus:border-accent/30 focus:ring-0;
   }
 
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition duration-200 ease-out hover:-translate-y-px active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+    @apply relative isolate inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-primary {
-    @apply btn bg-accent text-white shadow-[0_8px_20px_-10px_rgb(var(--accent)/0.8)] hover:bg-accent-dark;
+    @apply btn bg-accent text-white shadow-[0_8px_20px_-10px_rgb(var(--accent)/0.8)];
   }
 
   .btn-accent {
-    @apply btn bg-accent text-white shadow-[0_8px_20px_-10px_rgb(var(--accent)/0.8)] hover:bg-accent-dark;
+    @apply btn bg-accent text-white shadow-[0_8px_20px_-10px_rgb(var(--accent)/0.8)];
   }
 
   /* 深色模式下 accent 本身偏亮，光晕改用深靛蓝并降低强度，避免出现刺眼白光。 */
@@ -261,19 +280,106 @@
   }
 
   .btn-danger {
-    @apply btn bg-ink text-paper shadow-[0_8px_20px_-12px_rgb(var(--ink)/0.55)] hover:bg-ink-soft;
+    @apply btn bg-ink text-paper shadow-[0_8px_20px_-12px_rgb(var(--ink)/0.55)];
   }
 
   .btn-ghost {
-    @apply btn border border-ink-line bg-paper-card text-ink-soft hover:border-accent/40 hover:bg-accent-wash hover:text-accent;
+    @apply btn border border-ink-line bg-paper-card text-ink-soft;
+  }
+
+  /*
+   * Material 3 状态层：hover +8%、focus / pressed +10%，颜色取内容色，
+   * 用 z-index:-1 夹在容器底色与内容之间，交互反馈不再靠换底色或位移。
+   */
+  .btn::after,
+  .row-action::after,
+  .prompt-chip::after {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: currentColor;
+    opacity: 0;
+    content: "";
+    pointer-events: none;
+    transition: opacity 150ms ease-out;
+  }
+
+  .btn:hover::after,
+  .row-action:hover::after,
+  .prompt-chip:hover::after {
+    opacity: 0.08;
+  }
+
+  .btn:focus-visible::after,
+  .row-action:focus-visible::after,
+  .prompt-chip:focus-visible::after,
+  .btn:active::after,
+  .row-action:active::after,
+  .prompt-chip:active::after {
+    opacity: 0.1;
+  }
+
+  .btn:disabled::after {
+    opacity: 0;
   }
 
   .surface {
-    @apply rounded-xl border border-ink-line bg-paper-card shadow-card;
+    @apply rounded-2xl border border-ink-line/85 bg-paper-card/85 shadow-card backdrop-blur-md;
+  }
+
+  .glass-panel {
+    @apply rounded-2xl border border-ink-line/80 bg-paper-card/80 shadow-glass backdrop-blur-xl;
+  }
+
+  .glass-card {
+    @apply rounded-2xl border border-ink-line/80 bg-paper-card/80 shadow-card backdrop-blur-md transition duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-lift;
+  }
+
+  .lab-badge {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-ink-line bg-paper-sunken/80 px-2 py-0.5 font-mono text-ui-xs font-medium tabular-nums text-ink-soft;
+  }
+
+  /* 回答左侧的引导线：从上到下由电光靛蓝渐隐，强调「这一段是可溯源的回答」。 */
+  .assistant-guide {
+    background-image: linear-gradient(
+      180deg,
+      rgb(var(--accent) / 0.85),
+      rgb(var(--accent) / 0.18) 62%,
+      rgb(var(--accent) / 0.04)
+    );
+  }
+
+  /* 流式输出时沿引导线向下流动的高光，提示回答仍在生成。 */
+  .assistant-guide-live::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+    background-image: linear-gradient(
+      180deg,
+      transparent,
+      rgb(var(--jade) / 0.9),
+      transparent
+    );
+    animation: assistant-guide-flow 1.6s ease-in-out infinite;
+  }
+
+  @keyframes assistant-guide-flow {
+    0% {
+      opacity: 0;
+      transform: translateY(-100%);
+    }
+    40% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(100%);
+    }
   }
 
   .eyebrow {
-    @apply font-mono text-[0.6875rem] font-semibold uppercase leading-none tracking-[0.14em] text-ink-mute;
+    @apply font-mono text-ui-xs font-semibold uppercase leading-none tracking-[0.14em] text-ink-mute;
   }
 
   .display-title {
@@ -289,7 +395,7 @@
   }
 
   .row-action {
-    @apply inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs font-medium text-ink-soft transition hover:bg-accent-wash hover:text-accent;
+    @apply relative isolate inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs font-medium text-ink-soft transition;
   }
 
   /*
@@ -515,7 +621,8 @@
 
 .app-rail {
   color: rgb(var(--ink));
-  background-color: rgb(var(--paper-sunken) / 0.72);
+  background-color: rgb(var(--paper-card) / 0.72);
+  backdrop-filter: blur(20px) saturate(1.15);
 }
 
 /* 侧边栏里的 data-tip 浮层：两个主题下都保持深色气泡，和正文的浅色背景区分开。 */
@@ -726,17 +833,18 @@
 }
 
 .prompt-chip {
-  @apply inline-flex items-center gap-2 rounded-lg border border-ink-line bg-paper-card px-3.5 py-2.5 text-left text-sm text-ink-soft transition duration-200 hover:border-accent/40 hover:bg-accent-wash hover:text-accent;
+  @apply relative isolate inline-flex items-center gap-2 rounded-lg border border-ink-line bg-paper-card px-4 py-3 text-left text-sm text-ink-soft transition duration-200;
 }
 
 .question-composer {
   @apply flow-field;
-  border: 1px solid rgb(var(--ink-line));
-  border-radius: 16px;
-  background-color: rgb(var(--paper-card));
+  border: 1px solid rgb(var(--ink-line) / 0.9);
+  border-radius: 18px;
+  background-color: rgb(var(--paper-card) / 0.88);
+  backdrop-filter: blur(18px);
   box-shadow:
     0 1px 2px rgb(var(--ink) / 0.03),
-    0 18px 44px -34px rgb(var(--ink) / 0.5);
+    0 22px 48px -34px rgb(var(--ink) / 0.55);
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease;

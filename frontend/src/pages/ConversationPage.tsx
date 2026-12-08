@@ -11,7 +11,16 @@ import {
   useState,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowUp,
+  ArrowUpRight,
+  ChevronRight,
+  Files,
+  MessageSquareText,
+  Square,
+} from "lucide-react";
 import { ApiError, errorMessage } from "../api/client";
+import { Alert } from "../components/Alert";
 import { getConversation } from "../api/conversations";
 import { listDocuments } from "../api/documents";
 import type { ConversationDetail, DocumentItem, Message } from "../api/types";
@@ -363,9 +372,9 @@ export function ConversationPage() {
   if (!conversation) {
     return (
       <div className="space-y-4">
-        <p className="border-l-2 border-vermilion bg-vermilion-wash px-3 py-2 text-xs text-vermilion">
+        <Alert tone="danger" title="无法打开这个会话">
           {error ?? "会话不存在"}
-        </p>
+        </Alert>
         <Link to="/" className="link-quiet text-ui-sm">
           ← 返回资料集列表
         </Link>
@@ -375,18 +384,27 @@ export function ConversationPage() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pt-3 sm:px-6 sm:pt-5">
-      <div className="flex w-full shrink-0 items-start gap-3 border-b border-ink-line pb-4">
+      <div className="flex w-full shrink-0 items-start gap-3 border-b border-ink-line/70 pb-3">
         <div className="min-w-0 flex-1">
-          <Link
-            to={`/collections/${conversation.collection_id}`}
-            className="font-mono text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-ink-mute transition hover:text-accent"
-          >
-            ← 返回资料集
-          </Link>
-          <h1 className="display-title mt-2 truncate text-xl sm:text-2xl">
+          <div className="flex items-center gap-1 font-mono text-ui-2xs font-semibold uppercase tracking-[0.12em] text-ink-mute">
+            <Link
+              to={`/collections/${conversation.collection_id}`}
+              aria-label="返回资料集"
+              className="transition hover:text-accent"
+            >
+              资料集
+            </Link>
+            <ChevronRight aria-hidden="true" strokeWidth={1.9} className="h-3 w-3" />
+            <span className="truncate text-ink-mute/75">会话</span>
+          </div>
+          <h1 className="display-title mt-1.5 truncate text-xl sm:text-2xl">
             {conversation.title}
           </h1>
         </div>
+        <span className="lab-badge mt-0.5 hidden shrink-0 sm:inline-flex">
+          <Files aria-hidden="true" strokeWidth={1.7} className="h-3 w-3" />
+          {documents.length} 份可检索文件
+        </span>
       </div>
 
       <div
@@ -399,35 +417,20 @@ export function ConversationPage() {
       >
         <div className="mx-auto w-full max-w-3xl space-y-6 py-4">
           {error && (
-            <p
-              role="alert"
-              className="border-l-2 border-vermilion bg-vermilion-wash px-3.5 py-2.5 text-sm leading-relaxed text-vermilion"
-            >
+            <Alert tone="danger" title="请求失败">
               {error}
-            </p>
+            </Alert>
           )}
 
           {displayMessages.length === 0 ? (
             <div className="flex min-h-[46vh] flex-col items-center justify-center py-8 text-center">
               <div
-                className="relative flex size-20 items-center justify-center rounded-[24px] border border-accent/15 bg-paper-card text-accent shadow-card"
+                className="relative flex size-20 items-center justify-center overflow-hidden rounded-[24px] border border-accent/20 bg-paper-card text-accent shadow-card"
                 aria-hidden="true"
               >
                 <span className="absolute inset-2 rounded-[18px] border border-accent/10" />
-                <svg viewBox="0 0 32 32" fill="none" className="h-9 w-9">
-                  <path
-                    d="M7 8h13a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5H12l-5 4V8Z"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M12 14h8M12 18h5"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <span className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgb(var(--accent)/0.14),transparent_62%)]" />
+                <MessageSquareText strokeWidth={1.6} className="relative h-9 w-9" />
               </div>
               <p className="eyebrow mt-7 text-accent">Ask your knowledge</p>
               <h2 className="display-title mt-3 text-3xl sm:text-4xl">
@@ -449,9 +452,11 @@ export function ConversationPage() {
                     className="prompt-chip min-h-[76px] flex-col items-start justify-between"
                   >
                     <span>{prompt}</span>
-                    <span className="font-mono text-xs text-accent" aria-hidden="true">
-                      ↗
-                    </span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      strokeWidth={1.9}
+                      className="h-3 w-3 text-accent"
+                    />
                   </button>
                 ))}
               </div>
@@ -512,7 +517,7 @@ export function ConversationPage() {
 
       {/* 输入框固定在主区域底部：滚动只发生在消息区，输入区不随内容移动。 */}
       <div
-        className="shrink-0 border-t border-ink-line bg-paper/90 backdrop-blur-xl"
+        className="shrink-0 border-t border-ink-line/60 bg-paper/85 backdrop-blur-xl"
         // iOS 上避免输入条被 Home 指示条压住；桌面端 env() 取 0，不会多出空隙。
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
@@ -538,52 +543,43 @@ export function ConversationPage() {
                 />
                 <ChatModelPicker />
               </div>
-              {sending ? (
-                <button
-                  type="button"
-                  onClick={stopStream}
-                  aria-label="停止生成"
-                  title="停止生成"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-paper transition duration-200 hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    className="h-4 w-4"
-                    fill="currentColor"
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="hidden font-mono text-ui-xs tabular-nums text-ink-mute sm:inline">
+                  {question.length} / 4000
+                </span>
+                {sending ? (
+                  <button
+                    type="button"
+                    onClick={stopStream}
+                    aria-label="停止生成"
+                    title="停止生成"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-paper transition duration-200 hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                   >
-                    <rect x="7" y="7" width="10" height="10" rx="1.5" />
-                  </svg>
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!question.trim()}
-                  data-elastic
-                  aria-label="发送"
-                  title="发送"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-paper transition duration-200 hover:bg-accent-dark disabled:cursor-not-allowed disabled:bg-ink-line disabled:text-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    className="h-4 w-4"
+                    <Square
+                      aria-hidden="true"
+                      className="h-3 w-3"
+                      fill="currentColor"
+                      strokeWidth={0}
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!question.trim()}
+                    data-elastic
+                    aria-label="发送"
+                    title="发送"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-paper shadow-[0_12px_26px_-16px_rgb(var(--accent)/0.95)] transition duration-200 hover:bg-accent-dark disabled:cursor-not-allowed disabled:bg-ink-line disabled:text-ink-mute disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                   >
-                    <path d="M12 19V5M6 11l6-6 6 6" />
-                  </svg>
-                </button>
-              )}
+                    <ArrowUp aria-hidden="true" strokeWidth={2.2} className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
           <p className="mt-2 flex items-center justify-between gap-3 px-1 text-xs text-ink-mute">
             <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
             <span className="hidden shrink-0 sm:inline">回答仅依据本资料集</span>
-            <span className="shrink-0 font-mono">{question.length} / 4000</span>
           </p>
         </form>
       </div>

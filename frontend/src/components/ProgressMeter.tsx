@@ -28,10 +28,10 @@ export function ProgressMeter({
         aria-valuenow={progress}
         aria-valuetext={`${progress}% ${stageText}`}
         aria-label={label}
-        className="h-2 rounded-full bg-ink-line/70"
+        className="h-1.5 rounded-full bg-paper-deep"
       >
         <div
-          className="h-full rounded-full bg-accent transition-[width] duration-[2200ms] ease-linear"
+          className="h-full rounded-full bg-accent shadow-glow transition-[width] duration-[2200ms] ease-linear"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -67,9 +67,11 @@ export function ProgressMeter({
           </svg>
         </span>
       )}
-      <div className="mt-1 flex items-center justify-between gap-3 text-[0.6875rem] leading-4 text-ink-mute">
-        <span className="truncate">{stageText}</span>
-        <span className="shrink-0 font-mono tabular-nums">{progress}%</span>
+      <div className="mt-1.5 flex items-center justify-between gap-3 text-ui-xs leading-4">
+        <span className="truncate text-ink-mute">{stageText}</span>
+        <span className="shrink-0 font-mono font-semibold tabular-nums text-ink-soft">
+          {progress}%
+        </span>
       </div>
     </div>
   );

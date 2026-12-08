@@ -1,6 +1,7 @@
 /** 粘贴文本与导入链接的入库入口。 */
 
 import { FormEvent, useState } from "react";
+import { Link as LinkIcon, Type, X } from "lucide-react";
 
 interface Props {
   busy: boolean;
@@ -9,9 +10,6 @@ interface Props {
 }
 
 type Mode = "text" | "url";
-
-const inputClass =
-  "w-full rounded-lg border border-ink-line bg-paper-card px-3 py-2.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/10";
 
 export function SourceImport({ busy, onCreateText, onImportUrl }: Props) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -41,28 +39,42 @@ export function SourceImport({ busy, onCreateText, onImportUrl }: Props) {
 
   return (
     <div className="mt-3">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-mute">
-        <span className="mr-1 font-medium">还可以添加</span>
-        <button
-          type="button"
-          onClick={() => toggle("text")}
-          className="rounded-lg bg-paper px-3 py-2 font-medium text-ink-soft transition hover:bg-accent-wash hover:text-accent"
-        >
-          粘贴文本
-        </button>
-        <button
-          type="button"
-          onClick={() => toggle("url")}
-          className="rounded-lg bg-paper px-3 py-2 font-medium text-ink-soft transition hover:bg-accent-wash hover:text-accent"
-        >
-          导入链接
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-ink-mute">还可以添加</span>
+        <div className="inline-flex items-center gap-1 rounded-xl border border-ink-line/70 bg-paper-sunken/70 p-1">
+          <button
+            type="button"
+            onClick={() => toggle("text")}
+            aria-pressed={mode === "text"}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition duration-200 ease-out ${
+              mode === "text"
+                ? "bg-paper-card text-accent shadow-sm ring-1 ring-inset ring-accent/20"
+                : "text-ink-mute hover:bg-paper-card/60 hover:text-ink"
+            }`}
+          >
+            <Type strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
+            粘贴文本
+          </button>
+          <button
+            type="button"
+            onClick={() => toggle("url")}
+            aria-pressed={mode === "url"}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition duration-200 ease-out ${
+              mode === "url"
+                ? "bg-paper-card text-accent shadow-sm ring-1 ring-inset ring-accent/20"
+                : "text-ink-mute hover:bg-paper-card/60 hover:text-ink"
+            }`}
+          >
+            <LinkIcon strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
+            导入链接
+          </button>
+        </div>
       </div>
 
       {mode && (
         <form
           onSubmit={(event) => void handleSubmit(event)}
-          className="mt-3 space-y-3 rounded-xl border border-ink-line bg-paper p-4"
+          className="mt-3 space-y-3 rounded-xl border border-ink-line/70 bg-paper-card/70 p-4 shadow-card backdrop-blur-md"
         >
           {mode === "text" ? (
             <>
@@ -72,7 +84,7 @@ export function SourceImport({ busy, onCreateText, onImportUrl }: Props) {
                 placeholder="标题，例如：项目会议纪要"
                 maxLength={200}
                 required
-                className={inputClass}
+                className="field"
               />
               <textarea
                 value={content}
@@ -81,7 +93,7 @@ export function SourceImport({ busy, onCreateText, onImportUrl }: Props) {
                 rows={5}
                 maxLength={200000}
                 required
-                className={`${inputClass} resize-y leading-6`}
+                className="field resize-y leading-6"
               />
             </>
           ) : (
@@ -92,23 +104,24 @@ export function SourceImport({ busy, onCreateText, onImportUrl }: Props) {
               placeholder="https://example.com/article"
               maxLength={2048}
               required
-              className={inputClass}
+              className="field"
             />
           )}
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="submit"
               disabled={busy}
-              className="btn-accent min-h-11 shrink-0 px-3 text-xs"
+              className="btn-primary min-h-10 gap-1.5 px-3 text-xs"
             >
               {busy ? "处理中…" : mode === "text" ? "文本入库" : "抓取并入库"}
             </button>
             <button
               type="button"
               onClick={() => setMode(null)}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-ink-mute transition hover:bg-paper-card hover:text-ink"
+              className="row-action gap-1.5"
             >
+              <X strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
               取消
             </button>
           </div>

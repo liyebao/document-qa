@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { RefreshCw } from "lucide-react";
 import {
   cancelReindex,
   createConversation,
@@ -23,12 +24,16 @@ import {
   uploadDocument,
 } from "../api/documents";
 import type { CollectionOut, ConversationSummary, DocumentItem } from "../api/types";
+import { restoreTrashItem } from "../api/trash";
 import { notifyConversationsChanged } from "../app/recent";
 import { notifyReindexStarted } from "../app/reindexWatch";
 import { createRequestSequence } from "../lib/requestSequence";
+import { showToast, showUndoToast } from "../lib/toast";
 import { CollectionHeader } from "../components/CollectionHeader";
 import { ConversationSection } from "../components/ConversationSection";
 import { DocumentSection } from "../components/DocumentSection";
+import { Modal } from "../components/Modal";
+import { Popconfirm } from "../components/Popconfirm";
 import { ProgressMeter } from "../components/ProgressMeter";
 
 export function CollectionPage() {
@@ -46,6 +51,22 @@ export function CollectionPage() {
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 就近确认：删除文件 / 删除会话 / 重建索引都贴着触发按钮弹出，不打断列表。
+  const [docDeleteAsk, setDocDeleteAsk] = useState<{
+    anchor: HTMLElement;
+    documents: DocumentItem[];
+  } | null>(null);
+  const [conversationAsk, setConversationAsk] = useState<{
+    anchor: HTMLElement;
+    conversation: ConversationSummary;
+  } | null>(null);
+  const [reindexAsk, setReindexAsk] = useState<{
+    anchor: HTMLElement;
+    documentIds?: string[];
+  } | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [deletePending, setDeletePending] = useState(false);
   const collectionIdRef = useRef(collectionId);
   const loadSequence = useRef(createRequestSequence());
   const documentSequence = useRef(createRequestSequence());
@@ -133,9 +154,7 @@ export function CollectionPage() {
       const next = previous.filter((id) =>
         documents.some(
           (document) =>
-            document.id === id &&
-            document.status === "ready" &&
-            document.is_current,
+            document.id === id && document.status === "ready" && document.is_current,
         ),
       );
       return next.length === previous.length ? previous : next;
@@ -145,6 +164,10 @@ export function CollectionPage() {
   const hasPending = documents.some(
     (item) => item.status === "processing" || item.status === "uploading",
   );
+
+  const readyCount = documents.filter(
+    (document) => document.status === "ready" && document.is_current,
+  ).length;
 
   useEffect(() => {
     if (!hasPending || !collectionId) {
@@ -179,10 +202,7 @@ export function CollectionPage() {
           return;
         }
         setCollection(next);
-        if (
-          next.reindex_status === "running" ||
-          next.reindex_status === "canceling"
-        ) {
+        if (next.reindex_status === "running" || next.reindex_status === "canceling") {
           // 文件状态也在变（排队 → 处理中 → 已完成），与进度一起刷新，
           // 否则做完的文件会一直停在「处理中」。
           void refreshDocuments();
@@ -224,9 +244,12 @@ export function CollectionPage() {
     }
     setUploading(true);
     setError(null);
+    setNotice(null);
     const queue = Array.from(files);
     // 保存失败原因：只显示文件名的话，415/409/超时 在界面上完全看不出来。
     const failures: Array<{ file: File; reason: string }> = [];
+    // 内容重复不是失败：资料集里已经有同一份文件，跳过即可，不该报成红色错误。
+    const skipped: string[] = [];
     // 限并发 3 个：既比串行快，又不会一次把上传限流打满。
     const worker = async () => {
       while (queue.length > 0) {
@@ -237,7 +260,11 @@ export function CollectionPage() {
         try {
           await uploadDocument(collectionId, file);
         } catch (err) {
-          failures.push({ file, reason: errorMessage(err) });
+          if (err instanceof ApiError && err.code === "DUPLICATE_FILE") {
+            skipped.push(file.name);
+          } else {
+            failures.push({ file, reason: errorMessage(err) });
+          }
         }
       }
     };
@@ -251,6 +278,11 @@ export function CollectionPage() {
           `${failures.length} 个文件上传失败：${failures
             .map((item) => `${item.file.name}（${item.reason}）`)
             .join("、")}`,
+        );
+      }
+      if (skipped.length > 0) {
+        setNotice(
+          `已跳过 ${skipped.length} 份内容重复的文件：${skipped.join("、")}（资料集中已有相同内容）`,
         );
       }
     } catch (err) {
@@ -324,15 +356,42 @@ export function CollectionPage() {
     }
   }
 
-  async function handleDeleteDocument(document: DocumentItem) {
-    if (!window.confirm(`确认把文件“${document.filename}”移到回收站？回收站中可恢复。`)) {
+  /** 删除文件：只移到回收站，可撤销，因此做就近确认 + 撤销提示。 */
+  async function removeDocuments(targets: DocumentItem[]) {
+    if (targets.length === 0 || deletePending) {
       return;
     }
+    setDeletePending(true);
     try {
-      await deleteDocument(document.id);
+      const results = await Promise.allSettled(
+        targets.map((document) => deleteDocument(document.id)),
+      );
+      const removed = targets.filter((_, index) => results[index].status === "fulfilled");
       await refreshDocuments();
-    } catch (err) {
-      setError(errorMessage(err));
+      setDocDeleteAsk(null);
+      if (removed.length > 0) {
+        showUndoToast({
+          message:
+            removed.length === 1
+              ? `已将「${removed[0].filename}」移到回收站`
+              : `已将 ${removed.length} 份文件移到回收站`,
+          description: "可立即撤销，也可稍后在回收站恢复",
+          undo: async () => {
+            await Promise.all(
+              removed.map((document) => restoreTrashItem("document", document.id)),
+            );
+            await refreshDocuments();
+          },
+        });
+      }
+      if (removed.length < targets.length) {
+        showToast({
+          tone: "error",
+          message: `有 ${targets.length - removed.length} 份文件未能删除`,
+        });
+      }
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -346,16 +405,26 @@ export function CollectionPage() {
     }
   }
 
-  async function handleRenameCollection() {
+  function openRename() {
     if (!collection) {
       return;
     }
-    const nextName = window.prompt("新的资料集名称", collection.name);
-    if (!nextName || !nextName.trim()) {
+    setRenameValue(collection.name);
+    setRenameOpen(true);
+  }
+
+  async function submitRename() {
+    if (!collection) {
+      return;
+    }
+    const next = renameValue.trim();
+    if (!next || next === collection.name) {
+      setRenameOpen(false);
       return;
     }
     try {
-      await renameCollection(collection.id, nextName.trim());
+      await renameCollection(collection.id, next);
+      setRenameOpen(false);
       await loadAll();
     } catch (err) {
       setError(errorMessage(err));
@@ -375,15 +444,9 @@ export function CollectionPage() {
     }
   }
 
-  async function handleReindex(documentIds?: string[]) {
-    const target = documentIds?.length ? `选中的 ${documentIds.length} 份文件` : "整个资料集";
-    if (
-      !window.confirm(
-        `重建${target}索引会重新调用 Embedding 服务，可能产生费用，耗时取决于片段数量。确认继续？`,
-      )
-    ) {
-      return;
-    }
+  /** 重建索引会重新调用 Embedding 服务，先就近确认再执行。 */
+  async function runReindex(documentIds?: string[]) {
+    setReindexAsk(null);
     setReindexPending(true);
     setError(null);
     setNotice(null);
@@ -434,19 +497,26 @@ export function CollectionPage() {
       .filter((document) => document.status === "ready" && document.is_current)
       .map((document) => document.id);
     const allSelected =
-      readyIds.length > 0 &&
-      readyIds.every((id) => selectedDocumentIds.includes(id));
+      readyIds.length > 0 && readyIds.every((id) => selectedDocumentIds.includes(id));
     setSelectedDocumentIds(allSelected ? [] : readyIds);
   }
 
-  async function handleDeleteConversation(conversation: ConversationSummary) {
-    if (!window.confirm(`确认删除会话“${conversation.title}”？`)) {
-      return;
-    }
+  /** 删除会话：移到回收站可恢复，执行后给「撤销」提示。 */
+  async function removeConversation(conversation: ConversationSummary) {
     try {
       await deleteConversation(conversation.id);
       setConversations(await listConversations(collectionId));
       notifyConversationsChanged();
+      setConversationAsk(null);
+      showUndoToast({
+        message: `已将「${conversation.title}」移到回收站`,
+        description: "可立即撤销，也可稍后在回收站恢复",
+        undo: async () => {
+          await restoreTrashItem("conversation", conversation.id);
+          setConversations(await listConversations(collectionId));
+          notifyConversationsChanged();
+        },
+      });
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -474,23 +544,32 @@ export function CollectionPage() {
       <CollectionHeader
         collection={collection}
         documentCount={documents.length}
+        readyCount={readyCount}
         reindexing={reindexing}
-        onReindex={() => void handleReindex()}
-        onRename={() => void handleRenameCollection()}
+        onReindex={(anchor) => setReindexAsk({ anchor })}
+        onRename={openRename}
+        onCreateConversation={() => void handleCreateConversation()}
       />
 
       {reindexing && (
         <div
           role="status"
           aria-live="polite"
-          className="rounded-xl border border-accent/20 bg-accent-wash px-4 py-3 text-sm leading-relaxed text-accent"
+          className="glass-panel border-accent/25 bg-accent-wash/50 px-4 py-3 text-sm leading-relaxed text-accent"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <p>
-              {collection?.reindex_status === "canceling"
-                ? "正在停止重建：当前文件处理完即停止，已完成的文件保留新索引。"
-                : "正在重建索引：文件暂时显示为「处理中」，离开页面不会中断，完成后会提醒。"}
-            </p>
+            <div className="flex min-w-0 items-start gap-2">
+              <RefreshCw
+                strokeWidth={1.7}
+                aria-hidden="true"
+                className="mt-0.5 h-4 w-4 shrink-0 animate-spin"
+              />
+              <p>
+                {collection?.reindex_status === "canceling"
+                  ? "正在停止重建：当前文件处理完即停止，已完成的文件保留新索引。"
+                  : "正在重建索引：文件暂时显示为「处理中」，离开页面不会中断，完成后会提醒。"}
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => void handleCancelReindex()}
@@ -501,9 +580,9 @@ export function CollectionPage() {
             </button>
           </div>
           {collection?.reindex_progress_file ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-accent/90">
+            <p className="mt-2 flex items-center gap-2 text-xs text-accent/90">
               <span className="shrink-0 font-medium">当前文件</span>
-              <span className="truncate font-mono">
+              <span className="truncate rounded-md bg-paper-card/60 px-1.5 py-0.5 font-mono text-ui-xs">
                 {collection.reindex_progress_file}
               </span>
             </p>
@@ -544,25 +623,122 @@ export function CollectionPage() {
           onToggleSelect={toggleDocumentSelection}
           onToggleAll={toggleAllReadyDocuments}
           onClearSelection={() => setSelectedDocumentIds([])}
-          onReindexSelected={() => void handleReindex(selectedDocumentIds)}
-          onReindexOne={(document) => void handleReindex([document.id])}
+          onReindexSelected={(anchor) =>
+            setReindexAsk({ anchor, documentIds: selectedDocumentIds })
+          }
+          onReindexOne={(document, anchor) =>
+            setReindexAsk({ anchor, documentIds: [document.id] })
+          }
           onUpload={handleUpload}
           onCreateText={handleCreateText}
           onImportUrl={handleImportUrl}
           onReplace={handleReplace}
           onToggle={handleToggle}
           onRetry={handleRetry}
-          onDelete={handleDeleteDocument}
+          onDelete={(document, anchor) =>
+            setDocDeleteAsk({ anchor, documents: [document] })
+          }
         />
 
         <div className="min-w-0 self-start">
           <ConversationSection
             conversations={conversations}
             onCreate={handleCreateConversation}
-            onDelete={handleDeleteConversation}
+            onDelete={(conversation, anchor) =>
+              setConversationAsk({ anchor, conversation })
+            }
           />
         </div>
       </div>
+
+      <Popconfirm
+        open={docDeleteAsk !== null}
+        anchor={docDeleteAsk?.anchor ?? null}
+        title={
+          docDeleteAsk && docDeleteAsk.documents.length > 1
+            ? `把选中的 ${docDeleteAsk.documents.length} 份文件移到回收站？`
+            : `把「${docDeleteAsk?.documents[0]?.filename ?? ""}」移到回收站？`
+        }
+        description="文件与已建索引会一起移入回收站，可随时恢复。"
+        confirmLabel="移到回收站"
+        pending={deletePending}
+        onConfirm={() => void removeDocuments(docDeleteAsk?.documents ?? [])}
+        onClose={() => setDocDeleteAsk(null)}
+      />
+
+      <Popconfirm
+        open={conversationAsk !== null}
+        anchor={conversationAsk?.anchor ?? null}
+        title={`把「${conversationAsk?.conversation.title ?? ""}」移到回收站？`}
+        description="会话与消息都会保留，可随时恢复。"
+        confirmLabel="移到回收站"
+        onConfirm={() =>
+          conversationAsk
+            ? void removeConversation(conversationAsk.conversation)
+            : undefined
+        }
+        onClose={() => setConversationAsk(null)}
+      />
+
+      <Popconfirm
+        open={reindexAsk !== null}
+        anchor={reindexAsk?.anchor ?? null}
+        title={
+          reindexAsk?.documentIds?.length
+            ? `重建选中的 ${reindexAsk.documentIds.length} 份文件索引？`
+            : "重建整个资料集的索引？"
+        }
+        description="会重新调用 Embedding 服务，可能产生费用，耗时取决于片段数量。"
+        confirmLabel="开始重建"
+        tone="default"
+        pending={reindexPending}
+        onConfirm={() => void runReindex(reindexAsk?.documentIds)}
+        onClose={() => setReindexAsk(null)}
+      />
+
+      <Modal
+        open={renameOpen}
+        onClose={() => setRenameOpen(false)}
+        labelledBy="rename-collection-title"
+      >
+        <h2
+          id="rename-collection-title"
+          className="font-display text-lg font-semibold tracking-tight text-ink"
+        >
+          重命名资料集
+        </h2>
+        <p className="mt-1 text-xs leading-5 text-ink-soft">
+          名称会同步到侧边栏会话分组与搜索结果。
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitRename();
+          }}
+          className="mt-4"
+        >
+          <input
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+            maxLength={100}
+            aria-label="资料集名称"
+            className="field"
+            autoFocus
+          />
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setRenameOpen(false)}
+            >
+              取消
+            </button>
+            <button type="submit" className="btn-primary" disabled={!renameValue.trim()}>
+              保存名称
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

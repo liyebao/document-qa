@@ -1,6 +1,7 @@
 /** 设置页：模型服务商与角色配置。 */
 
 import { useCallback, useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
 import { errorMessage } from "../api/client";
 import {
   deleteProvider,
@@ -11,7 +12,10 @@ import {
 import type { ModelProviderSettings } from "../api/types";
 import { ModelRoles } from "../components/ModelRoles";
 import { ProviderEditor } from "../components/ProviderEditor";
+import { clearProviderDraft } from "../lib/providerDraft";
 import { SavedConfigList } from "../components/SavedConfigList";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { showToast } from "../lib/toast";
 import { NOTICE_AUTO_CLOSE_MS } from "../lib/notice";
 
 /** 模型设置：只管理检索与回答所用的服务商，不再混入外观和称呼。 */
@@ -22,6 +26,12 @@ export function ModelSettingsPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 删除服务商配置会清掉加密 Key，属于不可逆操作：Modal 拦截。
+  const [deleteAsk, setDeleteAsk] = useState<{
+    configId: string;
+    providerLabel: string;
+  } | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
 
   const refresh = useCallback(async () => {
     const data = await fetchProviderSettings();
@@ -92,19 +102,36 @@ export function ModelSettingsPage() {
   }
 
   async function handleDelete(configId: string, providerLabel: string) {
-    if (
-      !window.confirm(
-        `确认删除 ${providerLabel} 的本地配置？删除后如需继续使用，请在服务商处重新生成并填写 Key。`,
-      )
-    ) {
+    // 删除配置会一并清掉加密保存的 Key，不可恢复，交给确认弹窗拦截。
+    // 上一次操作留下的错误与这次删除无关，先清掉再开弹窗。
+    setError(null);
+    setDeleteAsk({ configId, providerLabel });
+  }
+
+  async function runDelete() {
+    if (!deleteAsk) {
       return;
     }
+    const { configId, providerLabel } = deleteAsk;
+    const providerKey = settings?.configs.find((item) => item.id === configId)?.provider_key;
+    setDeletePending(true);
     try {
       await deleteProvider(configId);
+      // 配置没了，本地草稿也要跟着清，否则表单会回显已删除的输入。
+      if (providerKey) {
+        clearProviderDraft(providerKey);
+      }
       await refresh();
-      setNotice("配置已删除");
+      setDeleteAsk(null);
+      showToast({
+        tone: "success",
+        message: `已删除 ${providerLabel} 的本地配置`,
+        description: "如需继续使用，请在服务商处重新生成 Key 后填写。",
+      });
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -117,7 +144,7 @@ export function ModelSettingsPage() {
         />
         <p className="eyebrow text-accent">Model services</p>
         <h1 className="display-title mt-4 text-4xl sm:text-5xl">模型设置</h1>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-ink-soft">
+        <p className="mt-4 max-w-2xl text-ui-sm leading-7 text-ink-soft">
           配置检索和回答模型。资料入库时片段会发送给所选检索服务；提问时问题与检索片段会发送给所选回答服务。
         </p>
       </header>
@@ -127,10 +154,10 @@ export function ModelSettingsPage() {
         <div className="sticky top-2 z-20 mt-4">
           <div
             role={error ? "alert" : "status"}
-            className={`relative overflow-hidden rounded-xl border px-4 py-3 text-sm leading-relaxed shadow-card ${
+            className={`relative overflow-hidden rounded-xl border px-4 py-3 text-ui-sm leading-relaxed shadow-card backdrop-blur-md ${
               error
-                ? "border-vermilion/20 bg-vermilion-wash text-vermilion"
-                : "border-jade/20 bg-jade-wash text-jade"
+                ? "border-vermilion/20 bg-vermilion-wash/95 text-vermilion"
+                : "border-jade/20 bg-jade-wash/95 text-jade"
             }`}
           >
             {error ?? notice}
@@ -146,19 +173,27 @@ export function ModelSettingsPage() {
       ) : null}
 
       {loading ? (
-        <p className="mt-8 animate-pulse text-sm text-ink-mute">正在读取模型配置…</p>
+        <p className="mt-8 animate-pulse text-ui-sm text-ink-mute">正在读取模型配置…</p>
       ) : !settings ? (
         <p
           role="alert"
-          className="mt-8 rounded-xl border border-vermilion/20 bg-vermilion-wash px-4 py-3 text-sm leading-relaxed text-vermilion"
+          className="mt-8 rounded-xl border border-vermilion/20 bg-vermilion-wash px-4 py-3 text-ui-sm leading-relaxed text-vermilion"
         >
           {error ?? "模型配置读取失败，请刷新重试"}
         </p>
       ) : (
         <>
-          <div className="mt-7 flex items-baseline justify-between gap-3 border-b border-ink-line pb-2">
-            <h3 className="text-lg font-semibold text-ink">模型服务</h3>
-            <span className="text-sm text-ink-mute">检索与回答分别取用</span>
+          <div className="mt-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div className="flex items-baseline gap-3">
+                <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink">
+                  模型服务
+                </h2>
+                <span className="eyebrow">Pipeline</span>
+              </div>
+              <span className="text-ui-2xs text-ink-mute">检索与回答分别取用</span>
+            </div>
+            <div className="rule mt-3" />
           </div>
 
           <ModelRoles
@@ -176,11 +211,30 @@ export function ModelSettingsPage() {
             onDelete={(id, label) => void handleDelete(id, label)}
           />
 
-          <p className="mt-6 rounded-xl bg-paper-card px-4 py-3 text-xs leading-relaxed text-ink-mute">
-            资料入库时片段会发送给所选检索服务；提问时问题与检索片段会发送给所选回答服务。
-          </p>
+          <div className="mt-6 flex items-start gap-2 rounded-xl border border-dashed border-ink-line bg-paper-card/60 px-4 py-3">
+            <ShieldCheck
+              className="mt-0.5 h-4 w-4 shrink-0 text-jade"
+              strokeWidth={1.7}
+              aria-hidden="true"
+            />
+            <p className="text-ui-2xs leading-relaxed text-ink-mute">
+              资料入库时片段会发送给所选检索服务；提问时问题与检索片段会发送给所选回答服务。
+            </p>
+          </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={deleteAsk !== null}
+        title={`删除 ${deleteAsk?.providerLabel ?? ""} 的本地配置？`}
+        description="加密保存的 API Key 会一并删除且无法找回；如需继续使用，请在服务商处重新生成 Key 后填写。"
+        confirmLabel="删除这份配置"
+        pendingLabel="删除中…"
+        pending={deletePending}
+        error={error}
+        onConfirm={() => void runDelete()}
+        onClose={() => setDeleteAsk(null)}
+      />
     </div>
   );
 }

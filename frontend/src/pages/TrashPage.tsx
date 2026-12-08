@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowLeft, ListChecks, RotateCcw, Trash2 } from "lucide-react";
 import { errorMessage } from "../api/client";
 import {
   listTrash,
@@ -12,6 +13,8 @@ import {
 } from "../api/trash";
 import { notifyConversationsChanged } from "../app/recent";
 import { createRequestSequence } from "../lib/requestSequence";
+import { showToast } from "../lib/toast";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 const KIND_LABEL: Record<TrashKind, string> = {
   collection: "资料集",
@@ -34,23 +37,6 @@ function formatDeletedAt(value: string): string {
   return date.toLocaleString("zh-CN", { hour12: false });
 }
 
-/** 「所有资料集」页同款三横：进入多选后逐项勾选并批量操作。 */
-function SelectIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-  );
-}
-
 export function TrashPage() {
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +45,9 @@ export function TrashPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
+  // 彻底删除不可恢复：用 Modal 拦截，按钮写明具体动作。
+  const [purgeAsk, setPurgeAsk] = useState<TrashItem[] | null>(null);
+  const [purgePending, setPurgePending] = useState(false);
   const operationBusy = useRef(false);
   const loadSequence = useRef(createRequestSequence());
 
@@ -118,6 +107,11 @@ export function TrashPage() {
       await restoreTrashItem(item.kind, item.id);
       await load();
       notifyConversationsChanged();
+      showToast({
+        tone: "success",
+        message: `已恢复「${item.name}」`,
+        description: "已回到原来的资料集，可直接继续使用。",
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -126,38 +120,59 @@ export function TrashPage() {
     }
   }
 
-  async function handlePurge(item: TrashItem) {
+  function handlePurge(item: TrashItem) {
     if (operationBusy.current) {
       return;
     }
-    const label = KIND_LABEL[item.kind];
-    if (!window.confirm(`彻底删除「${item.name}」？该${label}及其内容将无法恢复。`)) {
-      return;
-    }
-    operationBusy.current = true;
-    setBusyId(itemKey(item));
-    try {
-      await purgeTrashItem(item.kind, item.id);
-      await load();
-      notifyConversationsChanged();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      operationBusy.current = false;
-      setBusyId(null);
-    }
+    setPurgeAsk([item]);
   }
 
-  async function runBatch(action: "restore" | "purge", targets: TrashItem[]) {
+  /** 彻底删除：单个与批量共用，执行前由 Modal 拦截。 */
+  async function runPurge(targets: TrashItem[]) {
     if (targets.length === 0 || operationBusy.current) {
       return;
     }
-    if (
-      action === "purge" &&
-      !window.confirm(
-        `彻底删除选中的 ${targets.length} 项？其中的文件、片段与消息都会被清理，无法恢复。`,
-      )
-    ) {
+    operationBusy.current = true;
+    setPurgePending(true);
+    const single = targets.length === 1;
+    if (single) {
+      setBusyId(itemKey(targets[0]));
+    } else {
+      setBatchBusy(true);
+    }
+    const failures: string[] = [];
+    for (const item of targets) {
+      try {
+        await purgeTrashItem(item.kind, item.id);
+      } catch (err) {
+        failures.push(`${item.name}：${errorMessage(err)}`);
+      }
+    }
+    await load();
+    notifyConversationsChanged();
+    if (!single) {
+      setSelectedKeys([]);
+    }
+    operationBusy.current = false;
+    setPurgePending(false);
+    setBusyId(null);
+    setBatchBusy(false);
+    setPurgeAsk(null);
+    if (failures.length > 0) {
+      setError(failures.join("；"));
+    } else {
+      showToast({
+        tone: "success",
+        message: single
+          ? `已彻底删除「${targets[0].name}」`
+          : `已彻底删除 ${targets.length} 项`,
+        description: "相关内容与索引片段已清理，无法恢复。",
+      });
+    }
+  }
+
+  async function runBatch(targets: TrashItem[]) {
+    if (targets.length === 0 || operationBusy.current) {
       return;
     }
     operationBusy.current = true;
@@ -165,11 +180,7 @@ export function TrashPage() {
     const failures: string[] = [];
     for (const item of targets) {
       try {
-        if (action === "restore") {
-          await restoreTrashItem(item.kind, item.id);
-        } else {
-          await purgeTrashItem(item.kind, item.id);
-        }
+        await restoreTrashItem(item.kind, item.id);
       } catch (err) {
         failures.push(`${item.name}：${errorMessage(err)}`);
       }
@@ -191,19 +202,24 @@ export function TrashPage() {
   const allSelected = items.length > 0 && selected.length === items.length;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
-      <div className="surface p-5 sm:p-6">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
+      <div className="surface relative overflow-hidden p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-24 size-64 rounded-full border border-accent/10 shadow-[0_0_0_48px_rgb(var(--accent)/0.025)]"
+        />
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-ink-mute transition hover:text-accent"
+          className="relative inline-flex items-center gap-1.5 text-ui-2xs font-medium text-ink-mute transition hover:text-accent"
         >
-          ← 全部资料集
+          <ArrowLeft className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
+          全部资料集
         </Link>
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="relative mt-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow text-accent">Recovery space</p>
             <h1 className="display-title mt-3 text-4xl">回收站</h1>
-            <p className="mt-2 text-sm leading-6 text-ink-mute">
+            <p className="mt-2 max-w-xl text-ui-sm leading-6 text-ink-mute">
               删除的资料集、文件与会话会先放在这里，原文与消息都还在；恢复后立即可用，
               彻底删除才会清理文件与片段。
             </p>
@@ -211,7 +227,10 @@ export function TrashPage() {
           <div className="flex shrink-0 items-center gap-1.5">
             {selectMode ? (
               <>
-                <span className="text-sm tabular-nums text-ink-mute" aria-live="polite">
+                <span
+                  className="font-mono text-ui-2xs tabular-nums text-ink-mute"
+                  aria-live="polite"
+                >
                   已选 {selected.length}
                 </span>
                 <button
@@ -239,9 +258,9 @@ export function TrashPage() {
                 onClick={() => setSelectMode(true)}
                 aria-label="多选回收站内容"
                 title="多选回收站内容"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-mute transition hover:bg-accent-wash hover:text-accent"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-ink-line text-ink-mute transition duration-200 hover:border-accent/40 hover:bg-accent-wash hover:text-accent"
               >
-                <SelectIcon />
+                <ListChecks className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
               </button>
             ) : null}
           </div>
@@ -251,29 +270,31 @@ export function TrashPage() {
       {error ? (
         <p
           role="alert"
-          className="rounded-xl border border-vermilion/30 bg-vermilion-wash px-4 py-3 text-sm leading-relaxed text-vermilion"
+          className="rounded-xl border border-vermilion/30 bg-vermilion-wash px-4 py-3 text-ui-sm leading-relaxed text-vermilion"
         >
           {error}
         </p>
       ) : null}
 
       {selectMode ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-line bg-paper-card px-4 py-2.5 text-sm leading-6 text-ink-soft">
-          <span>恢复选中的内容，或彻底删除后清理文件与片段（不可恢复）。</span>
+        <div className="surface flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <p className="text-ui-2xs leading-6 text-ink-soft">
+            恢复选中的内容，或彻底删除后清理文件与片段（不可恢复）。
+          </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void runBatch("restore", selected)}
+              onClick={() => void runBatch(selected)}
               disabled={selected.length === 0 || batchBusy}
-              className="btn-ghost min-h-9 px-3 text-xs"
+              className="btn-ghost min-h-9 px-3 text-ui-2xs"
             >
               {batchBusy ? "处理中…" : `恢复选中（${selected.length}）`}
             </button>
             <button
               type="button"
-              onClick={() => void runBatch("purge", selected)}
+              onClick={() => setPurgeAsk(selected)}
               disabled={selected.length === 0 || batchBusy}
-              className="btn-danger min-h-9 px-3 text-xs disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
+              className="btn min-h-9 border border-vermilion/45 bg-vermilion-wash px-3 text-ui-2xs text-vermilion shadow-none hover:-translate-y-px hover:border-vermilion/70 hover:bg-vermilion/10 disabled:border-ink-line disabled:bg-paper-deep disabled:text-ink-mute"
             >
               {batchBusy ? "处理中…" : `彻底删除（${selected.length}）`}
             </button>
@@ -282,89 +303,147 @@ export function TrashPage() {
       ) : null}
 
       {loading ? (
-        <p className="text-sm text-ink-mute">加载中…</p>
+        <p className="animate-pulse px-1 text-ui-sm text-ink-mute">加载中…</p>
       ) : items.length === 0 ? (
-        <p className="surface px-5 py-8 text-center text-sm text-ink-mute">
-          回收站是空的
-        </p>
+        <div className="surface flex flex-col items-center px-6 py-14 text-center">
+          <span
+            aria-hidden="true"
+            className="grid h-12 w-12 place-items-center rounded-2xl bg-paper-sunken text-ink-mute"
+          >
+            <Trash2 className="h-5 w-5" strokeWidth={1.7} />
+          </span>
+          <p className="mt-4 font-display text-lg font-semibold tracking-[-0.02em] text-ink">
+            回收站是空的
+          </p>
+          <p className="mt-2 max-w-sm text-ui-sm leading-6 text-ink-mute">
+            在资料集、文件或会话上删除的内容会先收进这里，恢复后原文与消息立即可用。
+          </p>
+          <Link to="/" className="btn-ghost mt-5 min-h-10 px-4 text-ui-sm">
+            返回全部资料集
+          </Link>
+        </div>
       ) : (
-        SECTION_ORDER.map((kind) => {
-          const group = items.filter((item) => item.kind === kind);
-          if (group.length === 0) {
-            return null;
-          }
-          return (
-            <section key={kind} className="surface p-5 sm:p-6">
-              <h2 className="text-sm font-semibold text-ink-soft">
-                {KIND_LABEL[kind]}
-                <span className="ml-2 text-xs font-normal text-ink-mute">
-                  {group.length}
-                </span>
-              </h2>
-              <ul className="mt-3 divide-y divide-ink-line">
-                {group.map((item) => {
-                  const checked = selectedKeys.includes(itemKey(item));
-                  return (
-                    <li
-                      key={itemKey(item)}
-                      onClick={selectMode ? () => toggleSelected(item) : undefined}
-                      className={`flex flex-wrap items-center gap-3 py-3 ${
-                        selectMode
-                          ? `cursor-pointer rounded-lg px-2 ${
-                              checked ? "bg-accent-wash/50" : "hover:bg-paper"
-                            }`
-                          : ""
-                      }`}
-                    >
-                      {selectMode ? (
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSelected(item)}
-                          onClick={(event) => event.stopPropagation()}
-                          aria-label={`选择 ${item.name}`}
-                          className="checkbox h-4 w-4 shrink-0"
-                        />
-                      ) : null}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-ink">
-                          {item.name}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-ink-mute">
-                          {item.detail}
-                          {item.deleted_at
-                            ? ` · 删除于 ${formatDeletedAt(item.deleted_at)}`
-                            : ""}
-                        </p>
-                      </div>
-                      {selectMode ? null : (
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleRestore(item)}
-                            disabled={busyId !== null || batchBusy}
-                            className="btn-ghost min-h-9 px-3 text-xs"
-                          >
-                            恢复
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handlePurge(item)}
-                            disabled={busyId !== null || batchBusy}
-                            className="rounded-lg px-3 py-2 text-xs font-medium text-vermilion transition hover:bg-vermilion/10 disabled:text-ink-mute"
-                          >
-                            彻底删除
-                          </button>
+        <div className="surface overflow-hidden">
+          {SECTION_ORDER.map((kind) => {
+            const group = items.filter((item) => item.kind === kind);
+            if (group.length === 0) {
+              return null;
+            }
+            return (
+              <section key={kind} className="border-t border-ink-line first:border-t-0">
+                <div className="flex items-baseline gap-2 px-5 pb-1 pt-4 sm:px-6">
+                  <h2 className="eyebrow">{KIND_LABEL[kind]}</h2>
+                  <span className="font-mono text-ui-2xs tabular-nums text-ink-mute">
+                    {String(group.length).padStart(2, "0")}
+                  </span>
+                </div>
+                <ul className="divide-y divide-ink-line/70 pb-2">
+                  {group.map((item) => {
+                    const checked = selectedKeys.includes(itemKey(item));
+                    return (
+                      <li
+                        key={itemKey(item)}
+                        onClick={selectMode ? () => toggleSelected(item) : undefined}
+                        className={`flex flex-wrap items-center gap-3 px-5 py-3 transition duration-150 sm:px-6 ${
+                          selectMode
+                            ? `cursor-pointer ${
+                                checked ? "bg-accent-wash/60" : "hover:bg-paper-deep/40"
+                              }`
+                            : "hover:bg-paper-sunken/60"
+                        }`}
+                      >
+                        {selectMode ? (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelected(item)}
+                            onClick={(event) => event.stopPropagation()}
+                            aria-label={`选择 ${item.name}`}
+                            className="checkbox h-4 w-4 shrink-0"
+                          />
+                        ) : null}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-ui-sm font-medium text-ink">
+                            {item.name}
+                          </p>
+                          <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-ui-2xs text-ink-mute">
+                            <span className="truncate">{item.detail}</span>
+                            {item.deleted_at ? (
+                              <span className="shrink-0 font-mono tabular-nums">
+                                · 删除于 {formatDeletedAt(item.deleted_at)}
+                              </span>
+                            ) : null}
+                          </p>
                         </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })
+                        {selectMode ? null : (
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleRestore(item)}
+                              disabled={busyId !== null || batchBusy}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-ink-line px-2 py-1.5 text-ui-2xs font-medium text-ink-soft transition duration-200 ease-out hover:border-accent/40 hover:bg-accent-wash hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              <RotateCcw
+                                className="h-3 w-3"
+                                strokeWidth={1.7}
+                                aria-hidden="true"
+                              />
+                              恢复
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handlePurge(item)}
+                              disabled={busyId !== null || batchBusy}
+                              className="rounded-lg px-2 py-1.5 text-ui-2xs font-medium text-vermilion transition duration-200 ease-out hover:bg-vermilion/10 disabled:cursor-not-allowed disabled:text-ink-mute"
+                            >
+                              彻底删除
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
+
+      <ConfirmDialog
+        open={purgeAsk !== null}
+        title={
+          purgeAsk && purgeAsk.length > 1
+            ? `彻底删除这 ${purgeAsk.length} 项？`
+            : `彻底删除「${purgeAsk?.[0]?.name ?? ""}」？`
+        }
+        description={
+          purgeAsk && purgeAsk.length > 1
+            ? "其中的文件、索引片段与消息都会被清理，且无法恢复。"
+            : `该${purgeAsk?.[0] ? KIND_LABEL[purgeAsk[0].kind] : "项目"}及其内容会被清理，且无法恢复。`
+        }
+        details={
+          purgeAsk && purgeAsk.length > 1 ? (
+            <ul className="space-y-0.5">
+              {purgeAsk.slice(0, 4).map((item) => (
+                <li key={itemKey(item)} className="truncate">
+                  · {item.name}
+                </li>
+              ))}
+              {purgeAsk.length > 4 ? <li>…等共 {purgeAsk.length} 项</li> : null}
+            </ul>
+          ) : undefined
+        }
+        confirmLabel={
+          purgeAsk && purgeAsk.length > 1
+            ? `彻底删除这 ${purgeAsk.length} 项`
+            : "彻底删除"
+        }
+        pendingLabel="删除中…"
+        pending={purgePending}
+        onConfirm={() => void runPurge(purgeAsk ?? [])}
+        onClose={() => setPurgeAsk(null)}
+      />
     </div>
   );
 }

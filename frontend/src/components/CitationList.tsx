@@ -1,6 +1,7 @@
 /** 引用来源分组列表，点击打开原文预览。 */
 
 import { useMemo } from "react";
+import { ChevronDown, FileText } from "lucide-react";
 import type { Citation } from "../api/types";
 import { citationPage } from "../lib/citationLink";
 import { formatFromFilename, usePreview } from "../lib/previewContext";
@@ -60,35 +61,34 @@ export function CitationList({ citations }: { citations: Citation[] }) {
 
   return (
     <details className="group mt-5">
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-2.5 rounded-lg border border-ink-line bg-paper-card px-3 py-2 text-xs text-ink-mute transition hover:border-accent/30 hover:text-accent [&::-webkit-details-marker]:hidden">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl border border-ink-line/70 bg-paper-card/70 px-3 py-2 text-xs text-ink-mute transition hover:border-accent/35 hover:text-accent [&::-webkit-details-marker]:hidden">
+        <span
           aria-hidden="true"
-          className="h-3.5 w-3.5 text-accent"
+          className="flex size-5 items-center justify-center rounded-md border border-accent/20 bg-accent/10 text-accent"
         >
-          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-          <path d="M14 3v6h6M8 13h8M8 17h5" />
-        </svg>
+          <FileText strokeWidth={1.7} className="h-3 w-3" />
+        </span>
         <span className="font-semibold text-ink-soft">引用来源</span>
-        <span>
+        <span className="font-mono text-ui-xs tabular-nums">
           {groups.length} 个文件 · {citations.length} 条引用
         </span>
-        <span className="text-accent group-open:hidden">＋</span>
-        <span className="hidden group-open:inline">−</span>
+        <ChevronDown
+          aria-hidden="true"
+          strokeWidth={1.8}
+          className="h-3 w-3 transition-transform duration-200 group-open:rotate-180"
+        />
       </summary>
 
-      <div className="mt-2 space-y-1 rounded-xl border border-ink-line bg-paper-card p-2">
+      <div className="mt-2 space-y-1 rounded-xl border border-ink-line/70 bg-paper-sunken/40 p-2 backdrop-blur-sm">
         {groups.map((group) => (
           <div
             key={group.key}
-            className="border-t border-ink-line py-2.5 first:border-t-0"
+            className="border-t border-ink-line/60 py-2 first:border-t-0"
           >
-            <p className="truncate text-xs font-medium text-ink">{group.documentName}</p>
+            <p className="flex items-center gap-1.5 truncate text-xs font-medium text-ink">
+              <span className="lab-badge shrink-0 uppercase">{group.format}</span>
+              <span className="truncate">{group.documentName}</span>
+            </p>
             <ul className="mt-1.5 space-y-1">
               {group.citations.map((citation) => (
                 <li key={citation.id}>
@@ -96,12 +96,12 @@ export function CitationList({ citations }: { citations: Citation[] }) {
                     type="button"
                     onClick={() => openSource(citation)}
                     title="打开原文并定位到这一段"
-                    className="flex w-full items-baseline gap-2 rounded-md px-1 py-1 text-left text-xs text-ink-soft transition hover:bg-paper-deep hover:text-accent"
+                    className="flex w-full items-baseline gap-2 rounded-md px-1 py-1 text-left text-xs text-ink-soft transition hover:bg-accent/5 hover:text-accent"
                   >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-wash text-[11px] font-semibold text-accent">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-accent/20 bg-accent/10 font-mono text-ui-xs font-semibold tabular-nums text-accent">
                       {citation.marker_index}
                     </span>
-                    <span className="shrink-0 text-ink-mute">
+                    <span className="shrink-0 font-mono text-ui-xs text-ink-mute">
                       {citation.source_location}
                     </span>
                     <span className="min-w-0 line-clamp-1 text-ink-mute">

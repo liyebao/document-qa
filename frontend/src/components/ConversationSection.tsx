@@ -1,24 +1,25 @@
 /** 资料集下的会话列表。 */
 
 import { Link } from "react-router-dom";
+import { ArrowRight, MessageSquarePlus, MessagesSquare, Trash } from "lucide-react";
 import type { ConversationSummary } from "../api/types";
 import { formatDateTime } from "../lib/dateTime";
 
 interface Props {
   conversations: ConversationSummary[];
   onCreate: () => void;
-  onDelete: (conversation: ConversationSummary) => void;
+  onDelete: (conversation: ConversationSummary, anchor: HTMLElement) => void;
 }
 
 export function ConversationSection({ conversations, onCreate, onDelete }: Props) {
   return (
     <section className="surface collection-section flex max-h-[min(72dvh,46rem)] min-h-0 flex-col p-6 sm:p-7">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-line pb-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-line/70 pb-4">
         <div className="min-w-0">
           <p className="eyebrow">Conversations</p>
-          <h2 className="display-title mt-2 flex items-center gap-2.5 text-xl">
+          <h2 className="mt-1.5 flex items-center gap-2 font-display text-lg font-semibold tracking-[-0.02em] text-ink">
             问答会话
-            <span className="font-mono text-xs font-medium tracking-normal text-ink-mute">
+            <span className="font-mono text-xs font-medium tabular-nums text-ink-mute">
               {conversations.length}
             </span>
           </h2>
@@ -26,31 +27,25 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
         <button
           type="button"
           onClick={onCreate}
-          className="btn-primary h-9 px-3.5 text-xs"
+          className="btn-primary h-9 gap-1.5 px-3 text-xs"
         >
+          <MessageSquarePlus
+            strokeWidth={1.7}
+            aria-hidden="true"
+            className="h-3 w-3"
+          />
           新建会话
-          <span aria-hidden="true">↗</span>
+          <ArrowRight strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
         </button>
       </div>
 
       {conversations.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-ink-line bg-paper/60 px-5 py-10 text-center">
           <div
-            className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-accent/15 bg-accent-wash text-accent"
+            className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-accent/10 text-accent"
             aria-hidden="true"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-            >
-              <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-3 3v-8A7.5 7.5 0 0 1 9.5 4h3A7.5 7.5 0 0 1 20 11.5Z" />
-              <path d="M8 10h8M8 14h5" />
-            </svg>
+            <MessagesSquare strokeWidth={1.7} className="h-5 w-5" />
           </div>
           <p className="mt-4 text-sm font-semibold text-ink">开始第一次提问</p>
           <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-ink-soft">
@@ -58,15 +53,19 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
           </p>
         </div>
       ) : (
-        <div
-          className="conversation-list mt-3 min-h-0 flex-1 overflow-y-auto pr-1"
-        >
-          <ul className="space-y-2.5">
+        <div className="conversation-list mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+          <ul className="space-y-2">
             {conversations.map((conversation) => (
               <li
                 key={conversation.id}
-                className="group flex items-center gap-4 rounded-lg border border-ink-line bg-paper/30 px-4 py-3.5 transition duration-200 hover:border-accent/30 hover:bg-paper/70"
+                className="group flex items-center gap-3 rounded-xl border border-ink-line/70 bg-paper-card/60 px-3 py-3 transition duration-200 hover:border-accent/40 hover:bg-paper-card/90 hover:shadow-card"
               >
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent"
+                  aria-hidden="true"
+                >
+                  <MessagesSquare strokeWidth={1.7} className="h-4 w-4" />
+                </span>
                 <Link
                   to={`/conversations/${conversation.id}`}
                   className="min-w-0 flex-1"
@@ -75,23 +74,24 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
                   <span className="block truncate text-sm font-medium text-ink transition group-hover:text-accent">
                     {conversation.title}
                   </span>
-                  <span className="mt-1 block text-xs text-ink-mute">
+                  <span className="mt-0.5 block font-mono text-ui-xs tabular-nums text-ink-mute">
                     {formatDateTime(conversation.created_at)}
                   </span>
                 </Link>
                 <button
                   type="button"
-                  onClick={() => onDelete(conversation)}
-                  className="row-action shrink-0 whitespace-nowrap hover:text-vermilion"
+                  onClick={(event) => onDelete(conversation, event.currentTarget)}
+                  className="row-action shrink-0 whitespace-nowrap gap-1.5 hover:text-vermilion"
                 >
+                  <Trash strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
                   删除
                 </button>
                 <Link
                   to={`/conversations/${conversation.id}`}
                   aria-label="打开会话"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper-deep/60 text-ink-mute transition duration-200 group-hover:translate-x-0.5 group-hover:bg-accent-wash group-hover:text-accent"
                 >
-                  →
+                  <ArrowRight strokeWidth={1.7} aria-hidden="true" className="h-4 w-4" />
                 </Link>
               </li>
             ))}

@@ -69,7 +69,7 @@ export function SavedConfigList({ settings, testingId, onTest, onDelete }: Props
                       {config.key_masked}
                     </span>
                     {activeIds.has(config.id) && (
-                      <span className="rounded-full bg-accent-wash px-2.5 py-1 text-xs font-medium text-accent">
+                      <span className="rounded-full bg-accent-wash px-2 py-1 text-xs font-medium text-accent">
                         使用中
                       </span>
                     )}

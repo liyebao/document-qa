@@ -1,6 +1,6 @@
 /** 服务商配置编辑表单。 */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import {
   fetchProviderModels,
@@ -16,6 +16,7 @@ import type {
 } from "../api/types";
 import { buildModelOptions, countUnlistedModels } from "../lib/modelOptions";
 import { NOTICE_AUTO_CLOSE_MS } from "../lib/notice";
+import { readProviderDrafts, writeProviderDraft } from "../lib/providerDraft";
 import { Select, type SelectOption } from "./Select";
 
 export const CUSTOM_MODEL = "__custom__";
@@ -90,15 +91,9 @@ export function ProviderEditor({ settings, onChanged }: Props) {
     settings.configs[0]?.provider_key ?? settings.providers[0]?.key ?? "";
   const [providerKey, setProviderKey] = useState(initialKey);
   const initialForm = buildForm(settings, initialKey);
-  const initialConfig = settings.configs.find(
-    (item) => item.provider_key === initialKey,
-  );
-  const [customName, setCustomName] = useState(
-    initialConfig?.display_name ?? "",
-  );
-  const [customBaseUrl, setCustomBaseUrl] = useState(
-    initialConfig?.base_url ?? "",
-  );
+  const initialConfig = settings.configs.find((item) => item.provider_key === initialKey);
+  const [customName, setCustomName] = useState(initialConfig?.display_name ?? "");
+  const [customBaseUrl, setCustomBaseUrl] = useState(initialConfig?.base_url ?? "");
   const [apiKey, setApiKey] = useState("");
   const [embeddingChoice, setEmbeddingChoice] = useState(initialForm.embeddingChoice);
   const [embeddingCustom, setEmbeddingCustom] = useState(initialForm.embeddingCustom);
@@ -113,6 +108,70 @@ export function ProviderEditor({ settings, onChanged }: Props) {
   // null 表示"没有探测结果"（云端服务商，或本地服务连不上）——此时沿用静态推荐清单。
   const [localModels, setLocalModels] = useState<string[] | null>(null);
   const [localHint, setLocalHint] = useState("");
+  // 草稿只保存非机密字段；首次渲染后再开始写，避免把初始值当成草稿覆盖掉。
+  const draftReady = useRef(false);
+
+  // 打开页面时恢复上次未保存的输入（不会被当成"新配置"自动提交）。
+  useEffect(() => {
+    const draft = readProviderDrafts()[initialKey];
+    if (draft) {
+      setCustomName(draft.customName);
+      setCustomBaseUrl(draft.customBaseUrl);
+      setEmbeddingChoice(draft.embeddingChoice);
+      setEmbeddingCustom(draft.embeddingCustom);
+      setChatChoice(draft.chatChoice);
+      setChatCustom(draft.chatCustom);
+      setRerankChoice(draft.rerankChoice);
+    }
+    draftReady.current = true;
+    // 只在首次挂载时恢复；后续切换服务商由 loadProvider 处理。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady.current || !providerKey) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const baseline = buildForm(settings, providerKey);
+      const config = settings.configs.find((item) => item.provider_key === providerKey);
+      const untouched =
+        customName === (config?.display_name ?? "") &&
+        customBaseUrl === (config?.base_url ?? "") &&
+        embeddingChoice === baseline.embeddingChoice &&
+        embeddingCustom === baseline.embeddingCustom &&
+        chatChoice === baseline.chatChoice &&
+        chatCustom === baseline.chatCustom &&
+        rerankChoice === baseline.rerankChoice;
+      // 与已保存的配置一致说明没有未提交的改动，别把服务端值当草稿写回去；
+      // 保存成功后 settings 刷新，这里也会顺手把旧草稿清掉。
+      writeProviderDraft(
+        providerKey,
+        untouched
+          ? null
+          : {
+              customName,
+              customBaseUrl,
+              embeddingChoice,
+              embeddingCustom,
+              chatChoice,
+              chatCustom,
+              rerankChoice,
+            },
+      );
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [
+    settings,
+    providerKey,
+    customName,
+    customBaseUrl,
+    embeddingChoice,
+    embeddingCustom,
+    chatChoice,
+    chatCustom,
+    rerankChoice,
+  ]);
 
   // 保存/测试结果自动消失，避免长期占住表单下方。
   useEffect(() => {
@@ -185,6 +244,17 @@ export function ProviderEditor({ settings, onChanged }: Props) {
     setApiKey("");
     setNotice(null);
     setError(null);
+    // 切回某个服务商时，优先显示它上次未保存的草稿。
+    const draft = readProviderDrafts()[key];
+    if (draft) {
+      setCustomName(draft.customName);
+      setCustomBaseUrl(draft.customBaseUrl);
+      setEmbeddingChoice(draft.embeddingChoice);
+      setEmbeddingCustom(draft.embeddingCustom);
+      setChatChoice(draft.chatChoice);
+      setChatCustom(draft.chatCustom);
+      setRerankChoice(draft.rerankChoice);
+    }
   }
 
   function buildPayload(): SaveProviderPayload {
@@ -194,9 +264,7 @@ export function ProviderEditor({ settings, onChanged }: Props) {
       : provider?.embedding_models.length
         ? resolveModel(embeddingChoice, embeddingCustom)
         : "";
-    const chatModel = isCustom
-      ? chatCustom.trim()
-      : resolveModel(chatChoice, chatCustom);
+    const chatModel = isCustom ? chatCustom.trim() : resolveModel(chatChoice, chatCustom);
     return {
       provider_key: providerKey,
       ...(isCustom
@@ -257,6 +325,8 @@ export function ProviderEditor({ settings, onChanged }: Props) {
     try {
       await saveProvider(buildPayload());
       setApiKey("");
+      // 已落库，清掉本地草稿，避免下次打开又看到旧输入。
+      writeProviderDraft(providerKey, null);
       onChanged(await fetchProviderSettings());
       setNotice(
         existing ? "配置已更新，当前使用的模型没有改变" : "配置已保存，可以开始提问",
@@ -285,6 +355,7 @@ export function ProviderEditor({ settings, onChanged }: Props) {
         const saved = await saveProvider(payload);
         configId = saved.id;
         savedNow = true;
+        writeProviderDraft(providerKey, null);
         onChanged(await fetchProviderSettings());
       }
 
@@ -323,165 +394,194 @@ export function ProviderEditor({ settings, onChanged }: Props) {
   const pendingSave = needsSave(buildPayload(), existing);
 
   return (
-    <section className="surface mt-6">
-      <div className="flex items-center justify-between rounded-t-xl border-b border-ink-line bg-paper-card px-5 py-4">
-        <div>
-          <h2 className="text-base font-semibold text-ink">连接配置</h2>
-          <p className="mt-1 text-xs text-ink-mute">选择服务商并验证模型是否可用</p>
+    <section id="provider-config" className="surface mt-6 scroll-mt-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-line px-5 py-4 sm:px-6">
+        <div className="min-w-0">
+          <p className="eyebrow text-accent">Connection</p>
+          <h2 className="mt-2 font-display text-lg font-semibold tracking-[-0.02em] text-ink">
+            连接配置
+          </h2>
         </div>
-        <span className="rounded-full bg-paper px-3 py-1.5 text-xs text-ink-mute">
-          {settings.configs.length} 个配置
-        </span>
+        <span className="lab-badge">{settings.configs.length} 个配置</span>
       </div>
 
-      <div className="space-y-5 px-5 py-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="provider" className="text-sm font-medium text-ink-soft">
-              服务商
-            </label>
-            <Select
-              id="provider"
-              value={providerKey}
-              onChange={loadProvider}
-              ariaLabel="服务商"
-              options={settings.providers.map((item) => {
-                const configured = settings.configs.some(
-                  (config) => config.provider_key === item.key,
-                );
-                return {
-                  value: item.key,
-                  label: item.label,
-                  description: configured
-                    ? "已配置，可继续修改"
-                    : item.is_custom
-                      ? "OpenAI 兼容，可留空 Key"
-                      : item.requires_api_key
-                        ? "需要 API Key"
-                        : "本地服务，无需 Key",
-                  badge: configured
-                    ? "已配置"
-                    : item.is_custom
-                      ? "自定义"
-                      : item.requires_api_key
-                        ? undefined
-                        : "免 Key",
-                  badgeTone: configured ? "success" : "muted",
-                };
-              })}
-            />
+      <div className="space-y-6 px-5 py-5 sm:px-6">
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <p className="eyebrow">Provider &amp; credential</p>
+            <span className="text-ui-2xs text-ink-mute">
+              密钥仅保存在本机后端，界面只显示掩码
+            </span>
           </div>
+          <div className="rule mt-2" />
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="provider" className="text-sm font-medium text-ink-soft">
+                服务商
+              </label>
+              <Select
+                id="provider"
+                value={providerKey}
+                onChange={loadProvider}
+                ariaLabel="服务商"
+                options={settings.providers.map((item) => {
+                  const configured = settings.configs.some(
+                    (config) => config.provider_key === item.key,
+                  );
+                  return {
+                    value: item.key,
+                    label: item.label,
+                    description: configured
+                      ? "已配置，可继续修改"
+                      : item.is_custom
+                        ? "OpenAI 兼容，可留空 Key"
+                        : item.requires_api_key
+                          ? "需要 API Key"
+                          : "本地服务，无需 Key",
+                    badge: configured
+                      ? "已配置"
+                      : item.is_custom
+                        ? "自定义"
+                        : item.requires_api_key
+                          ? undefined
+                          : "免 Key",
+                    badgeTone: configured ? "success" : "muted",
+                  };
+                })}
+              />
+            </div>
 
-          <div>
-            <label htmlFor="api-key" className="text-sm font-medium text-ink-soft">
-              API Key
-            </label>
-            <input
-              id="api-key"
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder={
-                existing
-                  ? `已保存 ${existing.key_masked}，留空表示不修改`
-                  : provider?.is_custom
-                    ? "可留空；本地兼容服务通常不需要"
-                    : provider?.requires_api_key === false
-                      ? "本地服务可留空"
-                      : "粘贴服务商提供的 API Key"
-              }
-              className="field mt-2"
-            />
+            <div>
+              <label htmlFor="api-key" className="text-sm font-medium text-ink-soft">
+                API Key
+              </label>
+              <input
+                id="api-key"
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder={
+                  existing
+                    ? `已保存 ${existing.key_masked}，留空表示不修改`
+                    : provider?.is_custom
+                      ? "可留空；本地兼容服务通常不需要"
+                      : provider?.requires_api_key === false
+                        ? "本地服务可留空"
+                        : "粘贴服务商提供的 API Key"
+                }
+                className="field mt-2"
+              />
+            </div>
           </div>
         </div>
 
         {provider?.is_custom && (
-          <div className="grid gap-4 rounded-xl border border-ink-line bg-paper p-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="custom-provider-name"
-                className="text-sm font-medium text-ink-soft"
-              >
-                服务商名称
-              </label>
-              <input
-                id="custom-provider-name"
-                value={customName}
-                onChange={(event) => setCustomName(event.target.value)}
-                placeholder="自定义服务商"
-                className="field mt-2"
-              />
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="eyebrow">Custom endpoint</p>
+              <span className="text-ui-2xs text-ink-mute">兼容 OpenAI 的 /v1 接口</span>
             </div>
-            <div>
-              <label
-                htmlFor="custom-provider-url"
-                className="text-sm font-medium text-ink-soft"
-              >
-                Base URL
-              </label>
-              <input
-                id="custom-provider-url"
-                value={customBaseUrl}
-                onChange={(event) => setCustomBaseUrl(event.target.value)}
-                placeholder="https://example.com/v1"
-                className="field mt-2 font-mono text-xs"
-              />
+            <div className="rule mt-2" />
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="custom-provider-name"
+                  className="text-sm font-medium text-ink-soft"
+                >
+                  服务商名称
+                </label>
+                <input
+                  id="custom-provider-name"
+                  value={customName}
+                  onChange={(event) => setCustomName(event.target.value)}
+                  placeholder="自定义服务商"
+                  className="field mt-2"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="custom-provider-url"
+                  className="text-sm font-medium text-ink-soft"
+                >
+                  Base URL
+                </label>
+                <input
+                  id="custom-provider-url"
+                  value={customBaseUrl}
+                  onChange={(event) => setCustomBaseUrl(event.target.value)}
+                  placeholder="https://example.com/v1"
+                  className="field mt-2 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="custom-chat-model"
+                  className="text-sm font-medium text-ink-soft"
+                >
+                  回答模型
+                </label>
+                <input
+                  id="custom-chat-model"
+                  value={chatCustom}
+                  onChange={(event) => setChatCustom(event.target.value)}
+                  placeholder="服务商提供的模型名"
+                  className="field mt-2 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="custom-embedding-model"
+                  className="text-sm font-medium text-ink-soft"
+                >
+                  检索模型（可选）
+                </label>
+                <input
+                  id="custom-embedding-model"
+                  value={embeddingCustom}
+                  onChange={(event) => setEmbeddingCustom(event.target.value)}
+                  placeholder="不填则只用于回答"
+                  className="field mt-2 font-mono text-xs"
+                />
+              </div>
             </div>
-            <div>
-              <label
-                htmlFor="custom-chat-model"
-                className="text-sm font-medium text-ink-soft"
-              >
-                回答模型
-              </label>
-              <input
-                id="custom-chat-model"
-                value={chatCustom}
-                onChange={(event) => setChatCustom(event.target.value)}
-                placeholder="服务商提供的模型名"
-                className="field mt-2 font-mono text-xs"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="custom-embedding-model"
-                className="text-sm font-medium text-ink-soft"
-              >
-                检索模型（可选）
-              </label>
-              <input
-                id="custom-embedding-model"
-                value={embeddingCustom}
-                onChange={(event) => setEmbeddingCustom(event.target.value)}
-                placeholder="不填则只用于回答"
-                className="field mt-2 font-mono text-xs"
-              />
-            </div>
-            <p className="text-xs leading-relaxed text-ink-mute sm:col-span-2">
-              需要兼容 OpenAI 的 <code>/chat/completions</code>；
-              若填写检索模型，还会调用 <code>/embeddings</code>。
+            <p className="mt-3 text-ui-2xs leading-relaxed text-ink-mute">
+              需要兼容 OpenAI 的{" "}
+              <code className="rounded bg-paper-deep px-1 py-0.5 font-mono text-ink-soft">
+                /chat/completions
+              </code>
+              ；若填写检索模型，还会调用{" "}
+              <code className="rounded bg-paper-deep px-1 py-0.5 font-mono text-ink-soft">
+                /embeddings
+              </code>
+              。
             </p>
           </div>
         )}
 
-        <div className="rounded-xl bg-paper px-4 py-3 text-xs leading-relaxed text-ink-mute">
-          <p>
-            保存后使用
-            {modelSummary ? `：${modelSummary}` : "服务商推荐的默认模型"}
-          </p>
-          {!provider?.is_custom && (
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen((current) => !current)}
-              className="mt-2 font-semibold text-accent underline decoration-accent/30 underline-offset-2 transition hover:text-accent-dark"
-            >
-              {advancedOpen ? "收起模型设置" : "更改模型"}
-            </button>
-          )}
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <p className="eyebrow">Models</p>
+            {!provider?.is_custom && (
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((current) => !current)}
+                className="text-sm font-semibold text-accent underline decoration-accent/40 underline-offset-4 transition hover:text-accent-dark"
+              >
+                {advancedOpen ? "收起模型设置" : "更改模型"}
+              </button>
+            )}
+          </div>
+          <div className="rule mt-2" />
+          <div className="mt-4 rounded-xl border border-ink-line/70 bg-paper-sunken/60 px-3 py-3">
+            <p className="text-ui-2xs leading-relaxed text-ink-soft">
+              保存后使用
+              {modelSummary ? `：${modelSummary}` : "服务商推荐的默认模型"}
+            </p>
+          </div>
         </div>
 
         {advancedOpen && !provider?.is_custom && (
-          <div className="space-y-4 rounded-xl border border-ink-line bg-paper p-4">
+          <div className="space-y-4 rounded-xl border border-ink-line/80 bg-paper-sunken/50 p-4 sm:p-5">
             <div className="grid gap-4 sm:grid-cols-2">
               {provider && provider.embedding_models.length > 0 ? (
                 <div>
@@ -497,19 +597,31 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                     onChange={setEmbeddingChoice}
                     ariaLabel="检索模型"
                     options={[
-                      ...embeddingOptions.map((item): SelectOption => ({
-                        value: item.value,
-                        label: item.value,
-                        description: item.installed
-                          ? "本地已安装，可直接使用"
-                          : localModels
-                            ? "尚未下载，需先执行 ollama pull"
+                      ...embeddingOptions.map(
+                        (item): SelectOption => ({
+                          value: item.value,
+                          label: item.value,
+                          description: item.installed
+                            ? "本地已安装，可直接使用"
+                            : localModels
+                              ? "尚未下载，需先执行 ollama pull"
+                              : item.recommended
+                                ? "服务商推荐模型"
+                                : "可用于文档向量化",
+                          badge: item.installed
+                            ? "已安装"
+                            : localModels
+                              ? "未下载"
+                              : item.recommended
+                                ? "推荐"
+                                : undefined,
+                          badgeTone: item.installed
+                            ? "success"
                             : item.recommended
-                              ? "服务商推荐模型"
-                              : "可用于文档向量化",
-                        badge: item.installed ? "已安装" : localModels ? "未下载" : item.recommended ? "推荐" : undefined,
-                        badgeTone: item.installed ? "success" : item.recommended ? "accent" : "muted",
-                      })),
+                              ? "accent"
+                              : "muted",
+                        }),
+                      ),
                       {
                         value: CUSTOM_MODEL,
                         label: "自定义模型…",
@@ -527,7 +639,7 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                   )}
                 </div>
               ) : (
-                <p className="text-xs leading-relaxed text-ink-mute">
+                <p className="text-ui-2xs leading-relaxed text-ink-mute">
                   该服务商不提供检索模型，只能用于回答；检索需要另配一个支持 Embedding
                   的服务商。
                 </p>
@@ -543,29 +655,31 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                   onChange={setChatChoice}
                   ariaLabel="回答模型"
                   options={[
-                    ...chatOptions.map((item): SelectOption => ({
-                      value: item.value,
-                      label: item.value,
-                      description: item.installed
-                        ? "本地已安装，可直接使用"
-                        : localModels
-                          ? "尚未下载，需先执行 ollama pull"
+                    ...chatOptions.map(
+                      (item): SelectOption => ({
+                        value: item.value,
+                        label: item.value,
+                        description: item.installed
+                          ? "本地已安装，可直接使用"
+                          : localModels
+                            ? "尚未下载，需先执行 ollama pull"
+                            : item.recommended
+                              ? "服务商推荐模型"
+                              : "可用于生成最终回答",
+                        badge: item.installed
+                          ? "已安装"
+                          : localModels
+                            ? "未下载"
+                            : item.recommended
+                              ? "推荐"
+                              : undefined,
+                        badgeTone: item.installed
+                          ? "success"
                           : item.recommended
-                            ? "服务商推荐模型"
-                            : "可用于生成最终回答",
-                      badge: item.installed
-                        ? "已安装"
-                        : localModels
-                          ? "未下载"
-                          : item.recommended
-                            ? "推荐"
-                            : undefined,
-                      badgeTone: item.installed
-                        ? "success"
-                        : item.recommended
-                          ? "accent"
-                          : "muted",
-                    })),
+                            ? "accent"
+                            : "muted",
+                      }),
+                    ),
                     {
                       value: CUSTOM_MODEL,
                       label: "自定义模型…",
@@ -586,7 +700,7 @@ export function ProviderEditor({ settings, onChanged }: Props) {
 
             {needsLocalProbe && (
               <p
-                className={`text-xs leading-relaxed ${
+                className={`text-ui-2xs leading-relaxed ${
                   localModels ? "text-ink-mute" : "text-ochre"
                 }`}
               >
@@ -612,7 +726,11 @@ export function ProviderEditor({ settings, onChanged }: Props) {
                   onChange={setRerankChoice}
                   ariaLabel="重排模型"
                   options={[
-                    { value: "", label: "不启用重排", description: "使用默认混合检索排序" },
+                    {
+                      value: "",
+                      label: "不启用重排",
+                      description: "使用默认混合检索排序",
+                    },
                     ...provider.rerank_models.map((model) => ({
                       value: model,
                       label: model,
@@ -646,7 +764,7 @@ export function ProviderEditor({ settings, onChanged }: Props) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-ink-line bg-paper/70 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-3 border-t border-ink-line bg-paper-sunken/40 px-5 py-4 sm:px-6">
         <button
           type="button"
           onClick={() => void handleSave()}

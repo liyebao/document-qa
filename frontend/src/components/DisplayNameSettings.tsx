@@ -4,6 +4,9 @@ import { type FormEvent, useEffect, useState } from "react";
 import { errorMessage } from "../api/client";
 import { fetchUserPreferences, saveUserPreferences } from "../api/settings";
 
+/** 输入上限：计数器与 input 的 maxLength 共用同一个值，避免两处数字不一致。 */
+const DISPLAY_NAME_MAX = 20;
+
 export function DisplayNameSettings() {
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,23 +45,34 @@ export function DisplayNameSettings() {
     }
   }
 
+  const currentName = displayName.trim();
+
   return (
     <section className="surface mt-4 p-5 sm:p-6" aria-labelledby="display-name-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="display-name-heading" className="text-base font-semibold text-ink sm:text-lg">
+          <p className="eyebrow text-accent">Display name</p>
+          <h2
+            id="display-name-heading"
+            className="mt-2 font-display text-lg font-semibold tracking-[-0.02em] text-ink"
+          >
             称呼
           </h2>
-          <p className="mt-1 max-w-xl text-sm leading-6 text-ink-soft">
+          <p className="mt-2 max-w-xl text-ui-sm leading-6 text-ink-soft">
             长期记住你希望被怎么称呼，并在所有资料库的对话中使用。也可以直接在聊天中说“叫我……”修改。
           </p>
         </div>
+        <span className="lab-badge shrink-0">
+          {currentName ? `${currentName.length} / ${DISPLAY_NAME_MAX}` : "未设置"}
+        </span>
       </div>
 
-      <form className="mt-5" onSubmit={handleSubmit}>
+      <div className="rule mt-4" />
+
+      <form className="mt-4" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
-            <label htmlFor="display-name" className="text-sm font-medium text-ink">
+            <label htmlFor="display-name" className="text-ui-sm font-medium text-ink">
               你的称呼
             </label>
             <input
@@ -67,7 +81,7 @@ export function DisplayNameSettings() {
               type="text"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              maxLength={20}
+              maxLength={DISPLAY_NAME_MAX}
               autoComplete="off"
               placeholder="例如：示例称呼"
               disabled={loading || saving}
@@ -75,21 +89,31 @@ export function DisplayNameSettings() {
               className="field mt-2"
             />
           </div>
-          <button type="submit" disabled={loading || saving} className="btn-accent shrink-0 disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={loading || saving}
+            className="btn-accent shrink-0 disabled:opacity-50"
+          >
             {saving ? "保存中…" : "保存称呼"}
           </button>
         </div>
-        <p id="display-name-hint" className="mt-2 text-xs leading-5 text-ink-mute">
-          最多 20 个字符；留空并保存可清除。
+        <p id="display-name-hint" className="mt-2 text-ui-2xs leading-5 text-ink-mute">
+          最多 {DISPLAY_NAME_MAX} 个字符；留空并保存可清除。
         </p>
       </form>
 
       {error ? (
-        <p role="alert" className="mt-4 rounded-xl border border-vermilion/20 bg-vermilion-wash px-4 py-3 text-sm text-vermilion">
+        <p
+          role="alert"
+          className="mt-4 rounded-xl border border-vermilion/20 bg-vermilion-wash px-4 py-3 text-ui-sm leading-relaxed text-vermilion"
+        >
           {error}
         </p>
       ) : notice ? (
-        <p role="status" className="mt-4 rounded-xl border border-jade/20 bg-jade-wash px-4 py-3 text-sm text-jade">
+        <p
+          role="status"
+          className="mt-4 rounded-xl border border-jade/20 bg-jade-wash px-4 py-3 text-ui-sm leading-relaxed text-jade"
+        >
           {notice}
         </p>
       ) : null}

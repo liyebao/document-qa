@@ -1,67 +1,13 @@
 /** 消息卡片：回答正文、检索过程与引用列表。 */
 
 import { memo } from "react";
+import { Check, Copy, Sparkles, Trash2 } from "lucide-react";
 import type { Message } from "../api/types";
 import { useCopyState } from "../lib/clipboard";
 import { formatMessageTime } from "../lib/dateTime";
 import { CitationList } from "./CitationList";
 import { MarkdownAnswer } from "./MarkdownAnswer";
 import { RetrievalTrace } from "./RetrievalTrace";
-
-function CopyIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="size-4"
-    >
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="size-4"
-    >
-      <path d="m5 12.5 4.2 4.2L19 6.8" />
-    </svg>
-  );
-}
-
-function TrashIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="size-4"
-    >
-      <path d="M4 7h16" />
-      <path d="M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z" />
-      <path d="M6.5 7 7.4 19a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
-      <path d="M10.2 11v5.4M13.8 11v5.4" />
-    </svg>
-  );
-}
 
 const ACTION_BUTTON =
   "icon-tip inline-flex size-7 items-center justify-center rounded-md text-ink-mute transition hover:bg-paper-deep hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
@@ -95,7 +41,11 @@ function ChatMessageBase({
               : ""
         }`}
       >
-        {copyState === "done" ? <CheckIcon /> : <CopyIcon />}
+        {copyState === "done" ? (
+          <Check aria-hidden="true" strokeWidth={1.9} className="size-4" />
+        ) : (
+          <Copy aria-hidden="true" strokeWidth={1.7} className="size-4" />
+        )}
       </button>
       {onDelete ? (
         <button
@@ -105,7 +55,7 @@ function ChatMessageBase({
           data-tip="删除"
           className={ACTION_BUTTON}
         >
-          <TrashIcon />
+          <Trash2 aria-hidden="true" strokeWidth={1.7} className="size-4" />
         </button>
       ) : null}
       <span className="sr-only" aria-live="polite">
@@ -117,12 +67,12 @@ function ChatMessageBase({
   if (isUser) {
     return (
       <div className="group flex animate-rise flex-col items-end gap-1.5">
-        <div className="max-w-[88%] rounded-2xl rounded-br-md border border-bubble-border/70 bg-bubble px-4 py-3 text-sm leading-7 text-bubble-text shadow-[0_14px_30px_-24px_rgb(var(--bubble-border))] selection:bg-bubble-text selection:text-bubble sm:max-w-[76%]">
+        <div className="max-w-[88%] rounded-2xl rounded-br-md border border-bubble-border/70 bg-bubble/90 px-4 py-3 text-sm leading-7 text-bubble-text shadow-[0_18px_36px_-28px_rgb(var(--bubble-border))] selection:bg-bubble-text selection:text-bubble sm:max-w-[76%]">
           <p className="whitespace-pre-wrap break-words text-pretty">{message.content}</p>
         </div>
         {!streaming && (
           <div className="flex items-center gap-1 text-xs text-ink-mute opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
-            <time className="mr-1" dateTime={message.created_at}>
+            <time className="mr-1 font-mono tabular-nums" dateTime={message.created_at}>
               {formatMessageTime(message.created_at)}
             </time>
             {actions}
@@ -133,31 +83,35 @@ function ChatMessageBase({
   }
 
   return (
-    <article className="group animate-rise text-pretty">
+    <article className="group relative animate-rise pl-3 text-pretty sm:pl-4">
+      {/* 左侧渐变引导线：把回答框成一段「可溯源的报告」，流式输出时带流光。 */}
+      <span
+        aria-hidden="true"
+        className={`assistant-guide pointer-events-none absolute bottom-1 left-0 top-1 w-[2px] overflow-hidden rounded-full ${
+          streaming ? "assistant-guide-live" : ""
+        }`}
+      />
+
       <header className="flex items-center gap-2">
         <span
           aria-hidden="true"
-          className="flex size-7 items-center justify-center rounded-lg bg-accent text-white"
+          className="flex size-7 items-center justify-center rounded-lg bg-accent text-white shadow-[0_10px_22px_-16px_rgb(var(--accent)/0.9)] ring-1 ring-inset ring-white/20"
         >
-          <svg viewBox="0 0 24 24" fill="none" className="size-4">
-            <path
-              d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <Sparkles strokeWidth={1.7} className="size-4" />
         </span>
         <span className="text-sm font-semibold text-ink">知识助手</span>
-        <span className="hidden rounded-md border border-ink-line px-1.5 py-0.5 font-mono text-[0.5625rem] uppercase tracking-wider text-ink-mute sm:inline">
+        <span className="lab-badge hidden uppercase tracking-[0.12em] sm:inline-flex">
           Grounded
         </span>
-        <time dateTime={message.created_at} className="text-xs text-ink-mute">
+        <time
+          dateTime={message.created_at}
+          className="font-mono text-ui-xs tabular-nums text-ink-mute"
+        >
           {formatMessageTime(message.created_at)}
         </time>
       </header>
 
-      <div className="mt-2.5 space-y-3">
+      <div className="mt-2 space-y-3">
         {message.retrieval_trace ? (
           <RetrievalTrace trace={message.retrieval_trace} />
         ) : null}
@@ -173,13 +127,21 @@ function ChatMessageBase({
         )}
 
         {message.status === "insufficient" && (
-          <p className="border-l-2 border-ochre bg-ochre-wash px-3.5 py-2.5 text-sm leading-relaxed text-ochre">
+          <p className="flex items-start gap-2 rounded-lg border border-ochre/30 bg-ochre-wash px-3 py-2 text-sm leading-relaxed text-ochre">
+            <span
+              aria-hidden="true"
+              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ochre"
+            />
             本次回答未找到足够的资料依据。
           </p>
         )}
 
         {message.status === "failed" && (
-          <p className="border-l-2 border-vermilion bg-vermilion-wash px-3.5 py-2.5 text-sm leading-relaxed text-vermilion">
+          <p className="flex items-start gap-2 rounded-lg border border-vermilion/30 bg-vermilion-wash px-3 py-2 text-sm leading-relaxed text-vermilion">
+            <span
+              aria-hidden="true"
+              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion"
+            />
             本次回答生成失败，可以稍后重新提问。
           </p>
         )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Search, X } from "lucide-react";
 import { createConversation } from "../api/collections";
 import { errorMessage } from "../api/client";
 import type { CollectionSummary } from "../api/types";
@@ -16,39 +17,6 @@ interface Props {
   /** 取资料集失败时的原因；有值时显示错误态，而不是误显示「还没有资料集」。 */
   error?: string | null;
   onClose: () => void;
-}
-
-function SearchIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m16.5 16.5 4 4" />
-    </svg>
-  );
-}
-
-function ClearIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-3.5 w-3.5"
-    >
-      <path d="m6 6 12 12M18 6 6 18" />
-    </svg>
-  );
 }
 
 /**
@@ -124,11 +92,10 @@ export function NewConversationDialog({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center">
-      <button
-        type="button"
-        aria-label="关闭新建对话"
-        onClick={onClose}
-        className="absolute inset-0 animate-fade cursor-default bg-black/40 backdrop-blur-sm"
+      {/* 蒙层不响应点击：新建对话要显式「取消」或按 Esc 才关闭。 */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 animate-fade cursor-default bg-black/45 backdrop-blur-[2px]"
       />
 
       {/* 固定高度：搜索结果变少时弹窗不跟着缩，避免切换关键词时区块跳动。 */}
@@ -137,10 +104,14 @@ export function NewConversationDialog({
         ref={panelRef}
         aria-modal="true"
         aria-labelledby="new-conversation-title"
-        className="surface relative flex h-[min(85dvh,36rem)] w-full max-w-md animate-rise flex-col overflow-hidden p-0"
+        className="glass-panel relative flex h-[min(85dvh,36rem)] w-full max-w-md animate-rise flex-col overflow-hidden p-0"
       >
-        <div className="shrink-0 border-b border-ink-line px-5 py-4">
-          <h2 id="new-conversation-title" className="text-base font-semibold text-ink">
+        <div className="shrink-0 border-b border-ink-line/70 px-5 py-4">
+          <p className="eyebrow">New conversation</p>
+          <h2
+            id="new-conversation-title"
+            className="mt-1.5 text-base font-semibold text-ink"
+          >
             新建对话
           </h2>
           <p className="mt-1 text-xs leading-5 text-ink-mute">
@@ -149,10 +120,10 @@ export function NewConversationDialog({
         </div>
 
         {!loading && !error && collections.length > 0 ? (
-          <div className="shrink-0 border-b border-ink-line px-5 py-3">
+          <div className="shrink-0 border-b border-ink-line/70 px-5 py-3">
             <div className="relative">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-mute">
-                <SearchIcon />
+                <Search className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
               </span>
               <input
                 ref={searchRef}
@@ -180,7 +151,7 @@ export function NewConversationDialog({
                   aria-label="清空搜索"
                   className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-mute transition hover:bg-paper-deep hover:text-ink"
                 >
-                  <ClearIcon />
+                  <X className="h-3 w-3" strokeWidth={1.9} aria-hidden="true" />
                 </button>
               ) : null}
             </div>
@@ -251,11 +222,11 @@ export function NewConversationDialog({
                     type="button"
                     disabled={busyId !== null}
                     onClick={() => void handlePick(collection)}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition duration-200 ease-out hover:bg-accent-wash disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-3 text-left transition duration-200 ease-out hover:border-accent/25 hover:bg-accent/5 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-paper text-sm font-bold text-accent"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink-line/70 bg-paper-sunken/80 text-sm font-bold text-accent"
                     >
                       文
                     </span>
@@ -269,8 +240,19 @@ export function NewConversationDialog({
                         {formatDateTime(collection.created_at)}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs font-medium text-accent">
-                      {busyId === collection.id ? "创建中…" : "开始 →"}
+                    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-accent">
+                      {busyId === collection.id ? (
+                        "创建中…"
+                      ) : (
+                        <>
+                          开始
+                          <ArrowRight
+                            className="h-3 w-3"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
                     </span>
                   </button>
                 </li>

@@ -317,7 +317,7 @@ export function DocumentChunksPanel({ request, onClose }: Props) {
         </div>
 
         {activeBlock ? (
-          <footer className="shrink-0 border-t border-ink-line px-4 py-2.5">
+          <footer className="shrink-0 border-t border-ink-line px-4 py-2">
             <div className="flex items-center justify-between gap-3">
               <span className="min-w-0 truncate text-xs text-ink-mute">
                 当前 #{activeBlock.ordinal} · {blockLabel(activeBlock)}

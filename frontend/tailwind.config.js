@@ -47,14 +47,35 @@ export default {
         },
       },
       /**
-       * 10 ~ 15px 的少量字号原先写成任意值（text-[11px] 等），固定 px 不跟随
-       * 根字号缩放；换成 rem 令牌后，设置里的「字号」滑杆才能整体生效。
+       * 字阶对齐 Material 3 的角色令牌（字号 / 行高 / 字距成对出现）。
+       * 旧名 ui-* 保留，页面不用逐个改类名；原先的 10 / 11 / 13 / 15px
+       * 都不在字阶上，分别落到 label-small、label-medium、body-medium、body-large。
        */
       fontSize: {
-        "ui-2xs": "0.625rem",
-        "ui-xs": "0.6875rem",
-        "ui-sm": "0.8125rem",
-        "ui-base": "0.9375rem",
+        "ui-2xs": ["0.6875rem", { lineHeight: "1rem", letterSpacing: "0.03125rem" }],
+        "ui-xs": ["0.75rem", { lineHeight: "1rem", letterSpacing: "0.03125rem" }],
+        "ui-sm": ["0.875rem", { lineHeight: "1.25rem", letterSpacing: "0.015625rem" }],
+        "ui-base": ["1rem", { lineHeight: "1.5rem", letterSpacing: "0.03125rem" }],
+        "title-sm": ["0.875rem", { lineHeight: "1.25rem", letterSpacing: "0.00625rem" }],
+        "title-md": ["1rem", { lineHeight: "1.5rem", letterSpacing: "0.009375rem" }],
+        "title-lg": ["1.375rem", { lineHeight: "1.75rem" }],
+        "headline-sm": ["1.5rem", { lineHeight: "2rem" }],
+        "headline-md": ["1.75rem", { lineHeight: "2.25rem" }],
+        "headline-lg": ["2rem", { lineHeight: "2.5rem" }],
+        "display-sm": ["2.25rem", { lineHeight: "2.75rem" }],
+      },
+      /**
+       * 形状刻度对齐 Material 3：extra-small 4 / small 8 / medium 12 /
+       * large 16 / extra-large 28。默认的 6px（md）与 24px（3xl）不在刻度上。
+       */
+      borderRadius: {
+        sm: "0.25rem",
+        DEFAULT: "0.25rem",
+        md: "0.5rem",
+        lg: "0.5rem",
+        xl: "0.75rem",
+        "2xl": "1rem",
+        "3xl": "1.75rem",
       },
       fontFamily: {
         display: [
@@ -91,9 +112,15 @@ export default {
           "monospace",
         ],
       },
+      /**
+       * 海拔对齐 Material 3 的双层阴影（key + ambient），1/2/3 级分别给卡片、
+       * 浮层与悬停态。实际颜色走 CSS 变量，浅色更轻、深色更深。
+       */
       boxShadow: {
-        card: "0 1px 1px rgba(27,48,38,0.03), 0 12px 32px -24px rgba(27,48,38,0.28)",
-        lift: "0 18px 42px -24px rgba(27,48,38,0.32)",
+        card: "var(--elev-1)",
+        lift: "var(--elev-3)",
+        glass: "var(--elev-2)",
+        glow: "0 0 24px -6px rgb(var(--accent) / 0.35)",
       },
       keyframes: {
         rise: {

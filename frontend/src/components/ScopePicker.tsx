@@ -20,7 +20,7 @@ function ScopeIcon() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="h-3.5 w-3.5 shrink-0"
+      className="h-3 w-3 shrink-0"
     >
       <path d="m12 4 8 4-8 4-8-4 8-4Z" />
       <path d="m4 12 8 4 8-4" />
@@ -39,7 +39,7 @@ function ChevronIcon({ open }: { open: boolean }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+      className={`h-3 w-3 shrink-0 transition-transform duration-150 ${
         open ? "rotate-180" : ""
       }`}
     >
@@ -97,10 +97,10 @@ export function ScopePicker({ documents, selectedIds, onChange }: Props) {
         aria-expanded={open}
         aria-label={`检索范围：${label}`}
         title={`检索范围：${label}`}
-        className={`inline-flex h-8 max-w-[9rem] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition duration-200 ease-out sm:max-w-[12rem] ${
+        className={`inline-flex h-8 max-w-[9rem] items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition duration-200 ease-out sm:max-w-[12rem] ${
           open
-            ? "bg-accent-wash text-accent"
-            : "text-ink-soft hover:bg-paper hover:text-ink"
+            ? "border-accent/25 bg-accent/10 text-accent"
+            : "border-ink-line/70 bg-paper-card/60 text-ink-soft hover:border-accent/30 hover:text-ink"
         }`}
       >
         <ScopeIcon />
@@ -112,9 +112,9 @@ export function ScopePicker({ documents, selectedIds, onChange }: Props) {
         <div
           role="dialog"
           aria-label="检索范围"
-          className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-line bg-paper-card p-1.5 shadow-lift"
+          className="absolute bottom-full left-0 z-30 mb-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-line/80 bg-paper-card/95 p-1.5 shadow-glass backdrop-blur-xl"
         >
-          <div className="flex items-center justify-between gap-3 border-b border-ink-line px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-3 border-b border-ink-line px-3 py-2">
             <div>
               <p className="text-sm font-semibold text-ink">检索范围</p>
               <p className="mt-0.5 text-ui-xs text-ink-mute">
@@ -141,7 +141,7 @@ export function ScopePicker({ documents, selectedIds, onChange }: Props) {
               documents.map((document) => (
                 <label
                   key={document.id}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink-soft transition hover:bg-paper hover:text-ink"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-ink-soft transition hover:bg-paper hover:text-ink"
                 >
                   <input
                     type="checkbox"
@@ -160,7 +160,7 @@ export function ScopePicker({ documents, selectedIds, onChange }: Props) {
             )}
           </div>
 
-          <p className="border-t border-ink-line px-3.5 py-2 text-ui-xs text-ink-mute">
+          <p className="border-t border-ink-line px-3 py-2 text-ui-xs text-ink-mute">
             不勾选时检索整个资料集
           </p>
         </div>

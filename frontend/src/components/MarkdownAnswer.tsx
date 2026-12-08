@@ -24,9 +24,9 @@ import { CodeBlock } from "./CodeBlock";
  */
 const LINK_CLASS =
   "font-medium text-accent underline decoration-accent/40 underline-offset-2 transition hover:decoration-accent";
-// 引用做成小徽章：只显示数字，底色比正文浅一档，不打断阅读节奏。
+// 引用做成小徽章：只显示数字，底色比正文浅一档，悬停时反相强调可点击。
 const CITATION_BADGE =
-  "mx-0.5 inline-flex h-[1.35em] min-w-[1.35em] -translate-y-px items-center justify-center rounded-[4px] bg-accent-wash px-1 align-baseline text-[0.72em] font-semibold leading-none text-accent no-underline transition hover:bg-accent hover:text-white";
+  "mx-0.5 inline-flex h-[1.35em] min-w-[1.35em] -translate-y-px items-center justify-center rounded-[5px] border border-accent/25 bg-accent/10 px-1 align-baseline text-[0.72em] font-semibold leading-none text-accent no-underline transition hover:border-accent hover:bg-accent hover:text-white";
 
 /**
  * react-markdown 默认只放行 http/https/mailto/tel 和相对地址，

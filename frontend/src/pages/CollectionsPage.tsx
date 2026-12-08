@@ -2,13 +2,24 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Folder,
+  FolderPlus,
+  ListChecks,
+  Plus,
+  Search,
+  Trash,
+} from "lucide-react";
 import { createCollection, deleteCollection, listCollections } from "../api/collections";
 import { errorMessage } from "../api/client";
+import { restoreTrashItem } from "../api/trash";
 import type { CollectionSummary } from "../api/types";
 import { notifyConversationsChanged } from "../app/recent";
-import { useFocusTrap } from "../app/useFocusTrap";
 import { selectionForVisible } from "../lib/collectionSelection";
 import { formatDate, formatDateTime } from "../lib/dateTime";
+import { showToast, showUndoToast } from "../lib/toast";
+import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 
 type TabKey = "all" | "filled" | "empty" | "recent";
@@ -28,72 +39,27 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/** 新建资料库的草稿：弹窗被关掉后，下次打开仍能看到上次填写的名字。 */
+const CREATE_DRAFT_KEY = "kb:draft:new-collection";
 
-function PlusIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
+function readCreateDraft(): string {
+  try {
+    return window.localStorage.getItem(CREATE_DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
 
-function SearchIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m16.5 16.5 4 4" />
-    </svg>
-  );
-}
-
-/** 标题右侧的三横：进入多选后逐项勾选并批量删除。 */
-function SelectIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-  );
-}
-
-function FolderIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h3.9l1.7 2H18.5A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z" />
-    </svg>
-  );
+function saveCreateDraft(value: string): void {
+  try {
+    if (value) {
+      window.localStorage.setItem(CREATE_DRAFT_KEY, value);
+    } else {
+      window.localStorage.removeItem(CREATE_DRAFT_KEY);
+    }
+  } catch {
+    // 隐私模式下存不下草稿，只影响下次打开时的默认值。
+  }
 }
 
 export function CollectionsPage() {
@@ -110,10 +76,7 @@ export function CollectionsPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-
-  useFocusTrap(dialogRef, createOpen);
 
   async function load() {
     setLoading(true);
@@ -157,21 +120,12 @@ export function CollectionsPage() {
     };
   }, [hasActiveJobs]);
 
+  // 打开弹窗时恢复上次未提交的草稿；关闭不会清空，只有创建成功才丢弃。
   useEffect(() => {
     if (!createOpen) {
       return;
     }
-    const timer = window.setTimeout(() => nameRef.current?.focus(), 0);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setCreateOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKeyDown);
-    };
+    setName((current) => current || readCreateDraft());
   }, [createOpen]);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -183,6 +137,7 @@ export function CollectionsPage() {
     try {
       await createCollection(name.trim());
       setName("");
+      saveCreateDraft("");
       setCreateOpen(false);
       await load();
       notifyConversationsChanged();
@@ -193,16 +148,63 @@ export function CollectionsPage() {
     }
   }
 
-  async function handleDelete(item: CollectionSummary) {
-    if (!window.confirm(`确认把资料集“${item.name}”及其文件与会话移到回收站吗？`)) {
+  /** 删除资料库：移到回收站可撤销，因此只做就近确认 + 撤销提示。 */
+  async function runDelete(targets: CollectionSummary[]) {
+    if (targets.length === 0 || deleting) {
       return;
     }
+    setDeleting(true);
+    setError(null);
     try {
-      await deleteCollection(item.id);
+      const results = await Promise.allSettled(
+        targets.map((item) => deleteCollection(item.id)),
+      );
+      const removed = targets.filter((_, index) => results[index].status === "fulfilled");
+      const failedIds = targets
+        .filter((_, index) => results[index].status === "rejected")
+        .map((item) => item.id);
+
       await load();
       notifyConversationsChanged();
-    } catch (err) {
-      setError(errorMessage(err));
+
+      if (removed.length > 0) {
+        const removedIds = new Set(removed.map((item) => item.id));
+        setSelectedIds((current) => current.filter((id) => !removedIds.has(id)));
+        showUndoToast({
+          message:
+            removed.length === 1
+              ? `已将「${removed[0].name}」移到回收站`
+              : `已将 ${removed.length} 个资料库移到回收站`,
+          description: "可立即撤销，也可稍后在回收站恢复",
+          undo: async () => {
+            await Promise.all(
+              removed.map((item) => restoreTrashItem("collection", item.id)),
+            );
+            await load();
+            notifyConversationsChanged();
+          },
+        });
+      }
+
+      if (failedIds.length > 0) {
+        const reasons = results
+          .map((result) =>
+            result.status === "rejected" ? errorMessage(result.reason) : null,
+          )
+          .filter((reason): reason is string => reason !== null);
+        // 只保留失败项继续勾选，方便直接重试。
+        setSelectedIds(failedIds);
+        showToast({
+          tone: "error",
+          message: `有 ${failedIds.length} 个资料库未能删除`,
+          description: reasons.join("；"),
+        });
+      } else if (removed.length > 0) {
+        setSelectedIds([]);
+        setSelectMode(false);
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -220,46 +222,6 @@ export function CollectionsPage() {
     setSelectedIds((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
-  }
-
-  async function handleBatchDelete() {
-    const targets = visible.filter((item) => selectedIds.includes(item.id));
-    if (targets.length === 0 || deleting) {
-      return;
-    }
-    const names = targets.map((item) => `“${item.name}”`).join("、");
-    if (
-      !window.confirm(`确认把选中的 ${targets.length} 个资料集移到回收站吗？\n${names}`)
-    ) {
-      return;
-    }
-    setDeleting(true);
-    setError(null);
-    try {
-      const results = await Promise.allSettled(
-        targets.map((item) => deleteCollection(item.id)),
-      );
-      const failedIds = targets
-        .filter((_, index) => results[index].status === "rejected")
-        .map((item) => item.id);
-      await load();
-      notifyConversationsChanged();
-      if (failedIds.length > 0) {
-        const reasons = results
-          .map((result) =>
-            result.status === "rejected" ? errorMessage(result.reason) : null,
-          )
-          .filter((reason): reason is string => reason !== null);
-        setSelectedIds(failedIds);
-        setError(
-          `${failedIds.length} 个资料集删除失败，可再试一次：${reasons.join("；")}`,
-        );
-      } else {
-        exitSelectMode();
-      }
-    } finally {
-      setDeleting(false);
-    }
   }
 
   const counts = useMemo(
@@ -345,12 +307,12 @@ export function CollectionsPage() {
               type="button"
               onClick={() => setCreateOpen(true)}
               data-elastic
-              className="btn-primary h-10 px-4.5"
+              className="btn-primary h-10 gap-1.5 px-4"
             >
-              <PlusIcon />
+              <Plus strokeWidth={1.7} aria-hidden="true" className="h-4 w-4" />
               新建资料库
             </button>
-            <span className="font-mono text-[0.625rem] uppercase tracking-[0.12em] text-ink-mute">
+            <span className="font-mono text-ui-2xs uppercase tracking-[0.12em] text-ink-mute">
               Local first · Private by design
             </span>
           </div>
@@ -374,7 +336,7 @@ export function CollectionsPage() {
                   <div className="archive-stack__line w-20" />
                   <div className="archive-stack__line w-14" />
                 </div>
-                <span className="font-mono text-2xl font-semibold tracking-tight text-ink">
+                <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-ink">
                   {String(items.length).padStart(2, "0")}
                 </span>
               </div>
@@ -392,28 +354,48 @@ export function CollectionsPage() {
             </div>
           </div>
         </div>
-
-        <div className="grid grid-cols-3 divide-x divide-ink-line border-t border-ink-line pt-4 lg:col-span-2 lg:pt-5">
-          <div className="pr-4">
-            <p className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {items.length}
-            </p>
-            <p className="mt-0.5 text-[0.6875rem] text-ink-mute">资料集</p>
-          </div>
-          <div className="px-4 sm:px-6">
-            <p className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {totalDocuments}
-            </p>
-            <p className="mt-0.5 text-[0.6875rem] text-ink-mute">已收录文件</p>
-          </div>
-          <div className="pl-4 sm:pl-6">
-            <p className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {counts.filled}
-            </p>
-            <p className="mt-0.5 text-[0.6875rem] text-ink-mute">可检索资料集</p>
-          </div>
-        </div>
       </section>
+
+      {/* 紧凑统计带：只用列表接口已有的数据，缺失的指标不显示。 */}
+      <div
+        className="mt-4 flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label="资料库统计"
+      >
+        <span className="lab-badge gap-2 px-2 py-1">
+          <Folder
+            strokeWidth={1.7}
+            aria-hidden="true"
+            className="h-3 w-3 text-accent"
+          />
+          <span className="font-sans text-ink-mute">资料库</span>
+          <span className="font-mono font-semibold tabular-nums text-ink">
+            {items.length}
+          </span>
+        </span>
+        <span className="lab-badge gap-2 px-2 py-1">
+          <ListChecks
+            strokeWidth={1.7}
+            aria-hidden="true"
+            className="h-3 w-3 text-jade"
+          />
+          <span className="font-sans text-ink-mute">已收录文件</span>
+          <span className="font-mono font-semibold tabular-nums text-ink">
+            {totalDocuments}
+          </span>
+        </span>
+        <span className="lab-badge gap-2 px-2 py-1">
+          <FolderPlus
+            strokeWidth={1.7}
+            aria-hidden="true"
+            className="h-3 w-3 text-ochre"
+          />
+          <span className="font-sans text-ink-mute">空资料库</span>
+          <span className="font-mono font-semibold tabular-nums text-ink">
+            {counts.empty}
+          </span>
+        </span>
+      </div>
 
       {error && (
         <p
@@ -424,11 +406,11 @@ export function CollectionsPage() {
         </p>
       )}
 
-      <div className="mt-9 flex flex-wrap items-center justify-between gap-4 border-b border-ink-line pb-3">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div
           role="tablist"
           aria-label="资料库筛选"
-          className="flex flex-wrap items-center gap-1"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-ink-line/70 bg-paper-sunken/70 p-1"
         >
           {TABS.map((item) => {
             const active = tab === item.key;
@@ -439,14 +421,18 @@ export function CollectionsPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.key)}
-                className={`relative inline-flex h-10 items-center gap-2 px-3 text-sm font-medium transition after:absolute after:inset-x-2 after:-bottom-3 after:h-0.5 after:bg-accent after:transition-transform ${
+                className={`inline-flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-medium transition duration-200 ease-out ${
                   active
-                    ? "text-accent after:scale-x-100"
-                    : "text-ink-mute after:scale-x-0 hover:text-ink"
+                    ? "bg-paper-card text-accent shadow-sm ring-1 ring-inset ring-accent/20"
+                    : "text-ink-mute hover:bg-paper-card/60 hover:text-ink"
                 }`}
               >
                 {item.label}
-                <span className="text-xs tabular-nums opacity-70">
+                <span
+                  className={`font-mono text-ui-xs tabular-nums ${
+                    active ? "text-accent/80" : "text-ink-mute"
+                  }`}
+                >
                   {counts[item.key]}
                 </span>
               </button>
@@ -455,7 +441,7 @@ export function CollectionsPage() {
         </div>
         <div className="relative w-full sm:w-72">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-mute">
-            <SearchIcon />
+            <Search strokeWidth={1.7} aria-hidden="true" className="h-4 w-4" />
           </span>
           <input
             value={query}
@@ -470,7 +456,7 @@ export function CollectionsPage() {
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
         <h2 className="display-title flex items-center gap-3 text-xl">
           我的资料集
-          <span className="text-xs font-normal text-ink-mute">
+          <span className="font-mono text-xs font-normal tabular-nums text-ink-mute">
             {visible.length}
             {visible.length !== items.length ? ` / ${items.length}` : ""}
           </span>
@@ -515,20 +501,22 @@ export function CollectionsPage() {
               title="多选资料集"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-mute transition hover:bg-accent-wash hover:text-accent"
             >
-              <SelectIcon />
+              <ListChecks strokeWidth={1.7} aria-hidden="true" className="h-4 w-4" />
             </button>
           ) : null}
         </div>
       </div>
 
       {selectMode && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-line bg-paper-sunken px-4 py-2.5 text-sm leading-6 text-ink-soft">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-line/70 bg-paper-sunken px-4 py-2 text-sm leading-6 text-ink-soft">
           <span className="min-w-0 flex-1">
             删除资料集会一并把其中的文件与会话移到回收站，可在回收站恢复。
           </span>
           <button
             type="button"
-            onClick={() => void handleBatchDelete()}
+            onClick={() =>
+              void runDelete(visible.filter((item) => selectedIds.includes(item.id)))
+            }
             disabled={visibleSelectedIds.length === 0 || deleting}
             className="btn-danger min-h-10 shrink-0 px-4 text-xs disabled:bg-paper-deep disabled:text-ink-mute disabled:shadow-none"
           >
@@ -542,24 +530,14 @@ export function CollectionsPage() {
           {[0, 1, 2].map((item) => (
             <div
               key={item}
-              className="h-[208px] animate-pulse rounded-xl border border-ink-line bg-paper-card"
+              className="h-[208px] animate-pulse rounded-2xl border border-ink-line/70 bg-paper-card/60"
             />
           ))}
         </div>
       ) : visible.length === 0 ? (
         <div className="surface mt-4 px-6 py-16 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-accent/15 bg-accent-wash text-accent">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              aria-hidden="true"
-              className="h-6 w-6"
-            >
-              <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h4l2 2h7A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
-              <path d="M12 10v6M9 13h6" />
-            </svg>
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-accent/15 bg-accent-wash text-accent">
+            <FolderPlus strokeWidth={1.7} aria-hidden="true" className="h-6 w-6" />
           </div>
           <h3 className="display-title mt-5 text-2xl">
             {items.length === 0 ? "建立你的第一个资料库" : "没有匹配的资料库"}
@@ -574,39 +552,52 @@ export function CollectionsPage() {
               type="button"
               onClick={() => setCreateOpen(true)}
               data-elastic
-              className="btn-primary mt-6"
+              className="btn-primary mt-6 gap-1.5"
             >
-              <PlusIcon />
+              <Plus strokeWidth={1.7} aria-hidden="true" className="h-4 w-4" />
               新建资料库
             </button>
           )}
         </div>
       ) : (
-        <ul
-          className="collection-list mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-        >
+        <ul className="collection-list mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((item, index) => {
             const checked = visibleSelectedIds.includes(item.id);
-            const cardClass = `collection-card group relative flex min-h-[208px] flex-col overflow-hidden rounded-xl border bg-paper-card p-5 shadow-card ${
+            const cardClass = `collection-card group relative flex min-h-[208px] flex-col overflow-hidden rounded-2xl border p-5 ${
               selectMode
                 ? checked
-                  ? "cursor-pointer border-accent bg-accent-wash/50"
-                  : "cursor-pointer border-ink-line hover:border-accent/40"
-                : "border-ink-line"
+                  ? "cursor-pointer border-accent bg-paper-card/90 shadow-lift"
+                  : "cursor-pointer border-ink-line/70 bg-paper-card/60 shadow-card hover:border-accent/40"
+                : "glass-card border-ink-line/70"
             }`;
+            // 状态点只做视觉提示，状态文案仍由右上角的胶囊标记给出。
+            const statusDot =
+              item.reindex_status === "running"
+                ? "bg-accent"
+                : (item.processing_count ?? 0) > 0
+                  ? "bg-ochre"
+                  : item.document_count > 0
+                    ? "bg-jade"
+                    : "bg-ink-mute/60";
 
             const body = (
               <>
-                <div className="flex items-start justify-between gap-4">
-                  <span
-                    className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-accent/10 bg-accent-wash text-accent"
-                    aria-hidden="true"
-                  >
-                    <FolderIcon />
-                  </span>
-                  <div className="flex items-center gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/10 text-accent"
+                      aria-hidden="true"
+                    >
+                      <Folder strokeWidth={1.7} className="h-4 w-4" />
+                    </span>
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${statusDot}`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
                     {item.reindex_status === "running" ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-wash px-2 py-0.5 text-[0.625rem] font-medium text-accent">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-0.5 font-mono text-ui-2xs font-medium tabular-nums text-accent">
                         <span
                           className="size-1.5 animate-blink rounded-full bg-accent"
                           aria-hidden="true"
@@ -614,7 +605,7 @@ export function CollectionsPage() {
                         重建中 {Math.round(item.reindex_progress)}%
                       </span>
                     ) : (item.processing_count ?? 0) > 0 ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-ochre-wash px-2 py-0.5 text-[0.625rem] font-medium text-ochre">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-ochre/10 px-2 py-0.5 font-mono text-ui-2xs font-medium tabular-nums text-ochre">
                         <span
                           className="size-1.5 animate-blink rounded-full bg-ochre"
                           aria-hidden="true"
@@ -622,7 +613,7 @@ export function CollectionsPage() {
                         {item.processing_count} 份入库中
                       </span>
                     ) : null}
-                    <span className="font-mono text-[0.625rem] tracking-[0.14em] text-ink-mute">
+                    <span className="font-mono text-ui-2xs tabular-nums tracking-[0.14em] text-ink-mute">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     {selectMode ? (
@@ -637,23 +628,21 @@ export function CollectionsPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 min-w-0">
-                  <p className="font-mono text-[0.5625rem] font-semibold uppercase tracking-[0.16em] text-ink-mute">
-                    Collection
-                  </p>
-                  <h3 className="mt-2 truncate font-display text-xl font-bold tracking-[-0.025em] text-ink transition group-hover:text-accent">
+                <div className="mt-4 min-w-0">
+                  <p className="eyebrow">Collection</p>
+                  <h3 className="mt-2 truncate font-display text-lg font-bold tracking-[-0.025em] text-ink transition group-hover:text-accent">
                     {item.name}
                   </h3>
-                  <p className="mt-2 line-clamp-1 text-xs leading-5 text-ink-mute">
+                  <p className="mt-1.5 line-clamp-1 text-xs leading-5 text-ink-mute">
                     {item.embedding_model
                       ? `${item.embedding_model}${item.embedding_dimension ? ` · ${item.embedding_dimension} 维` : ""}`
                       : "添加资料后自动建立检索索引"}
                   </p>
                 </div>
 
-                <div className="mt-auto flex items-center justify-between gap-3 border-t border-ink-line pt-4">
-                  <div className="flex min-w-0 items-center gap-2 overflow-hidden text-xs text-ink-mute">
-                    <span className="shrink-0 font-medium text-ink-soft">
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-ink-line/70 pt-3">
+                  <div className="flex min-w-0 items-center gap-3 overflow-hidden font-mono text-ui-xs tabular-nums text-ink-mute">
+                    <span className="shrink-0 font-sans font-medium text-ink-soft">
                       {item.document_count} 份文件
                     </span>
                     <time
@@ -674,48 +663,29 @@ export function CollectionsPage() {
                     ) : null}
                   </div>
                   {selectMode ? (
-                    <span className="text-xs font-medium text-accent">
+                    <span className="shrink-0 text-xs font-medium text-accent">
                       {checked ? "已选择" : "选择"}
                     </span>
                   ) : (
-                    <div className="relative z-10 flex items-center gap-1">
+                    <div className="relative z-10 flex shrink-0 items-center gap-1">
                       <span
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-accent transition group-hover:bg-accent-wash"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-accent transition group-hover:bg-accent-wash"
                         aria-hidden="true"
                       >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="h-4 w-4"
-                        >
-                          <path d="M5 12h14M13 6l6 6-6 6" />
-                        </svg>
+                        <ArrowRight strokeWidth={1.7} className="h-4 w-4" />
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(item)}
+                        onClick={() => void runDelete([item])}
                         aria-label={`删除资料集 ${item.name}`}
                         title="移到回收站"
-                        className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-lg text-ink-mute transition hover:bg-vermilion-wash hover:text-vermilion"
+                        className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-lg text-ink-mute transition hover:bg-vermilion-wash hover:text-vermilion"
                       >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                        <Trash
+                          strokeWidth={1.7}
                           aria-hidden="true"
-                          className="h-3.5 w-3.5"
-                        >
-                          <path d="M4 7h16" />
-                          <path d="M6.5 7 7.4 19a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
-                          <path d="M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z" />
-                        </svg>
+                          className="h-3 w-3"
+                        />
                       </button>
                     </div>
                   )}
@@ -735,7 +705,7 @@ export function CollectionsPage() {
                 <Link
                   to={`/collections/${item.id}`}
                   aria-label={`打开资料集 ${item.name}`}
-                  className="absolute inset-0 z-0 rounded-xl"
+                  className="absolute inset-0 z-0 rounded-2xl"
                 />
                 <div className="pointer-events-none relative z-[1] flex h-full flex-col">
                   {body}
@@ -747,55 +717,60 @@ export function CollectionsPage() {
       )}
 
       {createOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-transparent px-4"
-          onClick={() => setCreateOpen(false)}
+        <Modal
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          labelledBy="new-collection-title"
+          initialFocusRef={nameRef}
+          width="md"
         >
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-collection-title"
-            onClick={(event) => event.stopPropagation()}
-            className="surface w-full max-w-md p-5"
+          <p className="eyebrow text-accent">New collection</p>
+          <h2
+            id="new-collection-title"
+            className="mt-2 font-display text-lg font-semibold text-ink"
           >
-            <h2 id="new-collection-title" className="text-base font-semibold text-ink">
-              新建资料库
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-ink-mute">
-              资料库是文件与问答的容器，创建后即可上传资料并建立索引。
+            新建资料库
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-ink-mute">
+            资料库是文件与问答的容器，创建后即可上传资料并建立索引。
+          </p>
+          <form onSubmit={handleCreate} className="mt-4 space-y-4">
+            <input
+              ref={nameRef}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                // 边打字边存草稿：误关弹窗后重新打开不会白填。
+                saveCreateDraft(event.target.value);
+              }}
+              maxLength={100}
+              placeholder="例如：毕业设计调研"
+              aria-label="新资料库名称"
+              className="field"
+            />
+            <p className="text-xs leading-5 text-ink-mute">
+              草稿会自动保存在本机浏览器；创建成功后自动清除。
             </p>
-            <form onSubmit={handleCreate} className="mt-4 space-y-4">
-              <input
-                ref={nameRef}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={100}
-                placeholder="例如：毕业设计调研"
-                aria-label="新资料库名称"
-                className="field"
-              />
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  data-elastic
-                  className="btn-ghost px-4 text-sm"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || !name.trim()}
-                  data-elastic
-                  className="btn-primary px-4 text-sm"
-                >
-                  {busy ? "正在创建…" : "创建"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                data-elastic
+                className="btn-ghost px-4 text-sm"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={busy || !name.trim()}
+                data-elastic
+                className="btn-primary px-4 text-sm"
+              >
+                {busy ? "正在创建…" : "创建资料库"}
+              </button>
+            </div>
+          </form>
+        </Modal>
       ) : null}
     </div>
   );

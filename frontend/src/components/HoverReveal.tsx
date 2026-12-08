@@ -80,7 +80,7 @@ export function HoverReveal({ label, children, className }: Props) {
         createPortal(
           <span
             role="tooltip"
-            className="pointer-events-none fixed z-[65] whitespace-normal break-all rounded-lg bg-ink px-2.5 py-1.5 text-xs leading-5 text-paper shadow-lift"
+            className="pointer-events-none fixed z-[65] whitespace-normal break-all rounded-lg bg-ink px-2 py-1.5 text-xs leading-5 text-paper shadow-lift"
             style={{
               left: placement.left,
               top: placement.below ?? undefined,
