@@ -77,6 +77,36 @@ def test_assistant_identity_and_capabilities_are_direct_answers() -> None:
     assert "统计" in (smalltalk_reply("你能做什么", []) or "")
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "你会干什么",
+        "你都会干什么",
+        "你能干啥",
+        "你有什么功能",
+        "你能帮我做什么",
+        "介绍一下你自己",
+    ],
+)
+def test_daily_capability_questions_do_not_trigger_rag(question: str) -> None:
+    reply = smalltalk_reply(question, [])
+
+    assert reply is not None
+    assert "查找" in reply or "知识助手" in reply
+    assert "资料外" in reply or "知识库" in reply
+
+
+def test_live_weather_is_explained_as_unavailable_without_rag() -> None:
+    reply = smalltalk_reply("今天天气怎么样", [])
+
+    assert reply is not None
+    assert "不能联网" in reply
+
+
+def test_weather_question_about_documents_still_uses_rag() -> None:
+    assert smalltalk_reply("资料里的天气预警有哪些", []) is None
+
+
 def test_thanks_and_goodbye_get_direct_replies() -> None:
     assert "不客气" in (smalltalk_reply("谢谢", []) or "")
     assert "再见" in (smalltalk_reply("拜拜", []) or "")

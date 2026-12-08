@@ -103,9 +103,28 @@ def _query_terms(query: str) -> list[str]:
     return terms[:16]
 
 
+def _term_matches(term: str, text: str) -> bool:
+    """编号按数字值匹配：A1 可命中 A01，但不能命中 A10 或 C100。"""
+    folded = text.casefold()
+    value = term.casefold()
+    code = re.fullmatch(r"([a-z])\s*-?\s*(\d{1,3})", value)
+    if code:
+        letter, digits = code.group(1), int(code.group(2))
+        for match in re.finditer(
+            r"(?<![a-z0-9])([a-z])\s*-?\s*(\d{1,3})(?![0-9])",
+            folded,
+        ):
+            if match.group(1) == letter and int(match.group(2)) == digits:
+                return True
+        return False
+    if value.isdigit():
+        return bool(re.search(rf"(?<!\d){re.escape(value)}(?!\d)", folded))
+    return value in folded
+
+
 def _row_score(row: list[str], terms: list[str]) -> int:
-    text = " ".join(row).casefold()
-    return sum(1 for term in terms if term.casefold() in text)
+    text = " ".join(row)
+    return sum(1 for term in terms if _term_matches(term, text))
 
 
 def _markdown_cell(value: str) -> str:
@@ -152,7 +171,7 @@ def query_excerpt(
     required_numbers = [term for term in terms if term.isdigit()]
     if required_numbers and not all(
         any(
-            number.casefold() in " ".join(row).casefold()
+            _term_matches(number, " ".join(row))
             for row in data
         )
         for number in required_numbers

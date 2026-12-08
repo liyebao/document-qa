@@ -161,6 +161,31 @@ def test_query_excerpt_code_prefix_does_not_filter_other_table(tmp_path) -> None
     assert "共命中 3 行" in excerpt
 
 
+def test_query_excerpt_keeps_all_requested_codes(tmp_path) -> None:
+    """A1 不能误命中 A10；A10/C10/D11 多编号应各自保留一行。"""
+    path = tmp_path / "参会企业.xlsx"
+    _write_xlsx(
+        path,
+        [
+            ["展位号", "用人单位名称", "职位名称", "岗位数"],
+            ["A01", "甲公司", "工程师", 2],
+            ["A10", "乙公司", "审计助理", 3],
+            ["C10", "丙公司", "店长", 4],
+            ["D11", "丁公司", "实习生", 5],
+        ],
+    )
+
+    excerpt = table_stats.query_excerpt(path, "xlsx", "A1、a10、C10、d11")
+
+    assert excerpt is not None
+    assert "A10" in excerpt
+    assert "C10" in excerpt
+    assert "D11" in excerpt
+    # A1 按数字值视为 A01，但不能误命中 A10。
+    assert "A01" in excerpt
+    assert "A10 | 乙公司" in excerpt
+
+
 def test_query_excerpt_skips_merged_title_rows(tmp_path) -> None:
     """Excel 前面的合并标题/说明行不能被当成表头。"""
     path = tmp_path / "带标题的体测表.xlsx"
