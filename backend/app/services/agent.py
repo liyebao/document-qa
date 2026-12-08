@@ -225,6 +225,8 @@ class DocumentQAAgent:
         self.full_scan_chunks = 0
         # 表格行数等确定性统计：按文档挂在上下文的对应依据上。
         self.table_stats: dict[uuid.UUID, str] = {}
+        # 按问题从原表筛出的行：避免 top_k 只覆盖表格局部，回答误判成「只有这些」。
+        self.table_excerpts: dict[uuid.UUID, str] = {}
         self.reference_chunks = 0
         self.evidence: list[EvidenceItem] = []
         self.traces: list[SearchTrace] = []
@@ -795,6 +797,121 @@ class DocumentQAAgent:
             )
             if note:
                 self.table_stats[document.id] = note
+            query = getattr(self, "rerank_query", "")
+            if document.id not in getattr(self, "table_excerpts", {}) and query:
+                excerpt = table_stats.query_excerpt(
+                    storage.stored_path(document.storage_path),
+                    document.format,
+                    query,
+                )
+                if excerpt:
+                    if not hasattr(self, "table_excerpts"):
+                        self.table_excerpts = {}
+                    self.table_excerpts[document.id] = excerpt
+
+    def ensure_code_coverage(self, question: str, limit: int = 2) -> int:
+        """把问题中的 C10/A01 这类短编号对应行补进证据。
+
+        混合问题「C10、区块链」里，C10 命中往往只有一行，RRF 后容易被
+        区块链相关的大段内容挤出 top_k；这里按短编号做一次硬补证。
+        """
+        if not _code_variants(question):
+            return 0
+        covered = {item.chunk.id for item in self.evidence}
+        chunk_ids = [
+            chunk_id
+            for chunk_id in self._exact_code_candidates(question)
+            if chunk_id not in covered
+        ][:limit]
+        entries = _load_entries(
+            self.db,
+            chunk_ids,
+            self.collection.id,
+            self.document_ids,
+        )
+        added = 0
+        new_items: list[EvidenceItem] = []
+        for chunk_id in chunk_ids:
+            entry = entries.get(chunk_id)
+            if entry is None:
+                continue
+            chunk, document = entry
+            self._chunks[chunk_id] = entry
+            self._chunk_queries.setdefault(chunk_id, set()).add(EXPANSION_QUERY_INDEX)
+            new_items.append(
+                EvidenceItem(
+                    index=0,
+                    chunk=chunk,
+                    document=document,
+                    rrf_score=0.0,
+                    query_indices={EXPANSION_QUERY_INDEX},
+                )
+            )
+            added += 1
+        if new_items:
+            # 编号行的证据量很小，但最容易被大段主题内容挤出注意力；
+            # 放到最前面，并重排引用编号。
+            self.evidence[0:0] = new_items
+            for index, item in enumerate(self.evidence, start=1):
+                item.index = index
+        return added
+
+    def ensure_table_coverage(self, question: str, limit: int = 3) -> int:
+        """把当前资料集中与问题实体匹配的表格文档补进证据。
+
+        混合问题「C10、区块链」需要同时覆盖展位表和体测表；只靠检索排序
+        经常只留下一个主题的片段。这里从原表筛出匹配行，每份表补一个代表
+        片段，并把筛选后的完整行放进上下文。
+        """
+        if not question.strip():
+            return 0
+        scope = set(self.document_ids) if self.document_ids is not None else None
+        covered = {item.document.id for item in self.evidence}
+        added = 0
+        for document_id, _ in ready_documents(self.db, self.collection):
+            if scope is not None and document_id not in scope:
+                continue
+            document = self.db.get(Document, document_id)
+            if document is None or document.format not in {"xlsx", "csv"}:
+                continue
+            path = storage.stored_path(document.storage_path)
+            excerpt = self.table_excerpts.get(document_id)
+            if not excerpt:
+                excerpt = table_stats.query_excerpt(path, document.format, question)
+                if not excerpt:
+                    continue
+                self.table_excerpts[document_id] = excerpt
+            note = table_stats.summarize(path, document.format)
+            if note:
+                self.table_stats[document_id] = note
+            if document_id in covered:
+                continue
+            rows = full_doc.fetch_spread_chunks(
+                self.db,
+                collection_id=self.collection.id,
+                limit=1,
+                per_document=1,
+                document_ids=[document_id],
+            )
+            if not rows:
+                continue
+            chunk, document = rows[0]
+            self._chunks[chunk.id] = (chunk, document)
+            self._chunk_queries.setdefault(chunk.id, set()).add(EXPANSION_QUERY_INDEX)
+            self.evidence.append(
+                EvidenceItem(
+                    index=len(self.evidence) + 1,
+                    chunk=chunk,
+                    document=document,
+                    rrf_score=0.0,
+                    query_indices={EXPANSION_QUERY_INDEX},
+                )
+            )
+            covered.add(document_id)
+            added += 1
+            if added >= limit:
+                break
+        return added
 
     def ensure_type_coverage(self, question: str, limit: int = 2) -> int:
         """问题提到「论文/课件/表格」时，把对应格式文件的代表片段补进证据。
@@ -1165,6 +1282,7 @@ class DocumentQAAgent:
         sections = self._section_context()
         # 文件统计只在首次出现时标注一次，避免同一份表格的每个片段都重复。
         noted_documents: set[uuid.UUID] = set()
+        noted_excerpts: set[uuid.UUID] = set()
         for item in self.evidence:
             # 章节要带完整层级：只给最后一级时，模型分不清「5.1 用户管理」和
             # 「5.2 权限管理」，容易把后一节的注意事项并到前一节里。
@@ -1191,6 +1309,16 @@ class DocumentQAAgent:
             if stats and item.document.id not in noted_documents:
                 stats_part = f"｜文件统计：{stats}"
                 noted_documents.add(item.document.id)
+            excerpt_part = ""
+            excerpt = getattr(self, "table_excerpts", {}).get(item.document.id)
+            if excerpt and item.document.id not in noted_excerpts:
+                # 用完整匹配表替换该表格的首条片段：同时塞入片段和摘录时，
+                # 模型会偏向片段里的少数行，反而漏掉同表的其他班级。
+                excerpt_part = ""
+                noted_excerpts.add(item.document.id)
+                evidence_text = excerpt
+            else:
+                evidence_text = item.chunk.text
             before, after = sections.get(
                 (item.document.id, item.chunk.ordinal), ("", "")
             )
@@ -1204,7 +1332,8 @@ class DocumentQAAgent:
                 f"｜文件：{item.document.filename}"
                 f"｜位置：{source_location(item.chunk)}{section_part}{linked_part}"
                 f"{continues_part}{following_part}{also_part}{stats_part}"
-                f"\n{item.chunk.text}"
+                f"\n{evidence_text}"
+                f"{excerpt_part}"
                 f"{context_part}"
             )
         return "\n\n".join(parts)

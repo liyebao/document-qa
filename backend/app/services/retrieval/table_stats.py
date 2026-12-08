@@ -6,6 +6,7 @@
 """
 
 import csv
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -16,6 +17,13 @@ MAX_STATS_DOCUMENTS = 3
 SUPPORTED_FORMATS = {"xlsx", "csv", "pptx"}
 # 表头里出现这些词时，这一列代表「一个主体」，去重后就是问题问的「多少家/多少个」。
 _SUBJECT_KEYWORDS = ("单位", "公司", "企业", "机构", "供应商", "客户", "厂商", "学校")
+_QUERY_NOISE = re.compile(
+    r"什么|什么时候|时间|几点|多久|多少|怎么|如何|请问|查询|查一下|一下|"
+    r"帮我|看看|告诉我|有哪些|哪个|哪些|哪里|是否|安排|具体|相关|"
+    r"的|是|有|在|和|与|及|吗|呢|啊|呀"
+)
+_TERM = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]{2,}")
+_EXCERPT_MAX_COLUMNS = 10
 
 
 def _is_number(value: str) -> bool:
@@ -32,6 +40,19 @@ def _looks_like_header(values: list[str]) -> bool:
     if not cells:
         return False
     return not any(_is_number(value) for value in cells)
+
+
+def _header_index(rows: list[list[str]]) -> int | None:
+    """找真正的列名行：跳过合并标题和说明行。
+
+    很多 Excel 第一行是「学生体测总表」，说明行又只有一格；把它们当表头会
+    得到「列2、列3」这种错误表头。
+    """
+    for index, row in enumerate(rows[:12]):
+        filled = [cell for cell in row if cell and cell.strip()]
+        if len(filled) >= 2 and _looks_like_header(row):
+            return index
+    return None
 
 
 def _subject_column(header: list[str]) -> int | None:
@@ -58,6 +79,103 @@ def _format_number(value: float) -> str:
     if abs(value - round(value)) < 1e-9:
         return str(int(round(value)))
     return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _query_terms(query: str) -> list[str]:
+    """从问题里取用于筛表的实体词；时间/疑问词不参与，避免筛不到行。"""
+    cleaned = _QUERY_NOISE.sub(" ", query or "")
+    terms: list[str] = []
+    for match in _TERM.finditer(cleaned):
+        token = match.group(0).strip()
+        candidates = [token]
+        # 中文没有空格，候选会粘成「区块链长跑」；补 2–4 字子串，
+        # 让实体词能分别在表格行里命中。
+        if re.fullmatch(r"[\u4e00-\u9fff]{5,}", token):
+            candidates.extend(
+                token[start : start + size]
+                for size in (2, 3, 4)
+                for start in range(0, len(token) - size + 1)
+            )
+        for term in candidates:
+            if len(term) < 2 or term in terms:
+                continue
+            terms.append(term)
+    return terms[:16]
+
+
+def _row_score(row: list[str], terms: list[str]) -> int:
+    text = " ".join(row).casefold()
+    return sum(1 for term in terms if term.casefold() in text)
+
+
+def _markdown_cell(value: str) -> str:
+    return value.replace("|", "\\|").replace("\n", " ").strip() or " "
+
+
+def query_excerpt(
+    path: Path,
+    file_format: str,
+    query: str,
+    *,
+    max_rows: int = 12,
+) -> str | None:
+    """从原表筛出与问题实体最相关的行，渲染成可直接展示的 Markdown 表格。
+
+    top_k 片段通常只覆盖表格的几行，模型会因此误判「资料里只有这些」。
+    这里按问题实体从原表重新筛行：例如问「区块链体测」时，把各年级区块链班
+    的行一次给全；问「24区块链」时，优先只给同时命中 24 和区块链的行。
+    """
+    if file_format not in {"xlsx", "csv"} or not path.is_file():
+        return None
+    terms = _query_terms(query)
+    if not terms:
+        return None
+    try:
+        rows = _read_rows(path, file_format)
+    except Exception:  # noqa: BLE001  原表读不到不影响普通证据回答
+        return None
+    rows = [row for row in rows if any(cell for cell in row)]
+    if len(rows) < 3:
+        return None
+    header_index = _header_index(rows)
+    if header_index is None:
+        return None
+    header = [cell.strip() for cell in rows[header_index]]
+    data = rows[header_index + 1 :]
+    scored = [(_row_score(row, terms), row) for row in data]
+    best = max((score for score, _ in scored), default=0)
+    if best <= 0:
+        return None
+    # 问「24区块链」时，表里必须真的出现 24；否则另一份只讲区块链的课程表
+    # 也会被塞进摘录，主回答就会混入无关文件。
+    # 纯数字才是班级/年级实体；C10 这类展位号不能要求另一张表也出现 10。
+    required_numbers = [term for term in terms if term.isdigit()]
+    if required_numbers and not all(
+        any(
+            number.casefold() in " ".join(row).casefold()
+            for row in data
+        )
+        for number in required_numbers
+    ):
+        return None
+    matched = [row for score, row in scored if score == best][:max_rows]
+    width = max((len(row) for row in matched), default=0)
+    width = min(width, len(header), _EXCERPT_MAX_COLUMNS)
+    if width <= 0:
+        return None
+    columns = list(range(width))
+    lines = [
+        "按问题实体从原表筛出的相关行（表头为原表列名，输出时逐字沿用；"
+        f"共命中 {sum(1 for score, _ in scored if score == best)} 行）：",
+        "| " + " | ".join(_markdown_cell(header[index]) for index in columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in matched:
+        padded = [row[index] if index < len(row) else "" for index in columns]
+        lines.append("| " + " | ".join(_markdown_cell(cell) for cell in padded) + " |")
+    if sum(1 for score, _ in scored if score == best) > len(matched):
+        lines.append(f"（仅显示前 {len(matched)} 行，其余匹配行未展开）")
+    return "\n".join(lines)
 
 
 def _column_profiles(header: list[str], rows: list[list[str]], limit: int = 6) -> str:
@@ -149,25 +267,26 @@ def summarize(path: Path, file_format: str) -> str | None:
     rows = [row for row in rows if any(cell for cell in row)]
     if not rows:
         return None
-    header_rows = 1 if _looks_like_header(rows[0]) else 0
+    header_index = _header_index(rows)
+    header_rows = 1 if header_index is not None else 0
     total = len(rows)
-    data_rows = total - header_rows
+    data_rows = len(rows[header_index + 1 :]) if header_index is not None else total
     header_text = f"表头 {header_rows} 行，" if header_rows else ""
     note = (
         f"表格共 {total} 行，{header_text}数据行 {data_rows} 行"
         "（按表格行统计，合并单元格留下的空值行也计入数据行）"
     )
-    if header_rows:
-        column = _subject_column(rows[0])
+    if header_index is not None:
+        column = _subject_column(rows[header_index])
         if column is not None:
-            distinct = _distinct_subjects(rows[1:], column)
+            distinct = _distinct_subjects(rows[header_index + 1 :], column)
             if distinct:
-                label = rows[0][column].strip()
+                label = rows[header_index][column].strip()
                 note += (
                     f"；「{label}」列去重后 {distinct} 个"
                     "（合并单元格按上方最近的非空值归属）"
                 )
-        profiles = _column_profiles(rows[0], rows[1:])
+        profiles = _column_profiles(rows[header_index], rows[header_index + 1 :])
         if profiles:
             note += f"；列统计：{profiles}"
     return note
