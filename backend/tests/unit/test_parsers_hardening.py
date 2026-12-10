@@ -9,15 +9,18 @@ import struct
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
 
 from app.services.model_provider import _OLLAMA_THINKING_HEADROOM, _chat_payload, get_provider_spec
 from app.services.parsers import ParseError, parse_document
+from app.services.parsers import pdf as pdf_module
 from app.services.parsers.cfb import CompoundFile
 from app.services.parsers.headings import heading_for
 from app.services.parsers.html_text import blocks_from_html
+from app.services.parsers.pdf import parse_pdf
 from app.services.parsers.tables import markdown_table
 from app.services.parsers.xls import _string_record
 from app.services.query_planner import extract_document_ids
@@ -104,6 +107,53 @@ def test_failed_compound_file_releases_file_handle(tmp_path: Path) -> None:
     # Windows 上句柄没放掉时这里会抛 PermissionError，正是要防的泄漏。
     broken.unlink()
     assert not broken.exists()
+
+
+# ------------------------------------------------------------- 损坏与超大输入
+def test_pdf_reader_failure_is_reported_as_parse_error(monkeypatch) -> None:
+    def _broken_reader(_source):
+        raise ValueError("不是 PDF")
+
+    monkeypatch.setattr(pdf_module, "PdfReader", _broken_reader)
+
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(b"not a pdf")
+    assert "PDF" in str(exc.value)
+
+
+def test_large_pdf_parses_within_time_budget(monkeypatch) -> None:
+    """页数很多的 PDF：解析不能因为页数多就退化成超时或静默丢内容。"""
+    pages = [SimpleNamespace(extract_text=lambda index=index: f"第 {index} 页正文。") for index in range(1, 301)]
+    monkeypatch.setattr(pdf_module, "PdfReader", lambda _source: SimpleNamespace(pages=pages))
+
+    started = time.monotonic()
+    blocks = parse_pdf(b"fake pdf")
+    elapsed = time.monotonic() - started
+
+    assert blocks
+    assert elapsed < 5.0
+
+
+def test_broken_csv_raises_parse_error() -> None:
+    # 两种编码都解不出来的字节：必须报 ParseError，而不是抛 UnicodeDecodeError。
+    with pytest.raises(ParseError):
+        parse_document("csv", b"\xff\xfe\x00\x00")
+
+    with pytest.raises(ParseError):
+        parse_document("csv", b"   \n  \n")
+
+
+def _truncated_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "<w:document/>")
+    return buffer.getvalue()[:120]
+
+
+@pytest.mark.parametrize("file_format", ["docx", "xlsx", "pptx"])
+def test_truncated_zip_container_raises_parse_error(file_format: str) -> None:
+    with pytest.raises(ParseError):
+        parse_document(file_format, _truncated_zip())
 
 
 # -------------------------------------------------------------------- EPUB 加固

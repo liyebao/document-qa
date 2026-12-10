@@ -29,11 +29,7 @@ export function ConversationSection({ conversations, onCreate, onDelete }: Props
           onClick={onCreate}
           className="btn-primary h-9 gap-1.5 px-3 text-xs"
         >
-          <MessageSquarePlus
-            strokeWidth={1.7}
-            aria-hidden="true"
-            className="h-3 w-3"
-          />
+          <MessageSquarePlus strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
           新建会话
           <ArrowRight strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
         </button>

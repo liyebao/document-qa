@@ -1190,3 +1190,41 @@ def test_delete_question_pair(client: TestClient, monkeypatch) -> None:
         headers=headers,
     )
     assert missing.status_code == 404
+
+
+def test_failed_document_can_be_retried_to_ready(
+    client: TestClient, monkeypatch
+) -> None:
+    """解析失败的文件必须能通过重试接口重新入库，而不是卡在 failed。"""
+    from app.services.parsers import ParseError
+    from app.services.parsers import parse_document as real_parse_document
+
+    headers = _headers(_register(client, "retry-flow@example.com"))
+    _save_provider(client, headers)
+    monkeypatch.setattr("app.services.embeddings.embed_texts", _fake_embedding())
+
+    collection = _create_collection(client, headers, "重试资料集")
+
+    def _broken_parse(*_args, **_kwargs):
+        raise ParseError("模拟解析失败")
+
+    monkeypatch.setattr("app.services.ingestion.parse_document", _broken_parse)
+    document = _upload_markdown(
+        client, headers, collection["id"], "# 风险\n\n项目存在进度风险。"
+    )
+    # 上传接口先返回 202，处理结果要再查一次列表。
+    failed_documents = client.get(
+        f"/api/collections/{collection['id']}/documents", headers=headers
+    ).json()
+    assert failed_documents[0]["status"] == "failed"
+
+    # 失败原因消失后重试：重新解析、切片并写入检索索引。
+    monkeypatch.setattr("app.services.ingestion.parse_document", real_parse_document)
+    retried = client.post(f"/api/documents/{document['id']}/retry", headers=headers)
+    assert retried.status_code == 202, retried.text
+
+    documents = client.get(
+        f"/api/collections/{collection['id']}/documents", headers=headers
+    ).json()
+    assert documents[0]["status"] == "ready"
+    assert documents[0]["progress"] == 100

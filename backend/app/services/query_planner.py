@@ -68,6 +68,21 @@ def looks_followup(question: str) -> bool:
     return any(marker in text for marker in _FOLLOW_UP_MARKERS)
 
 
+SIMPLE_FACT_MAX_CHARS = 40
+
+
+def looks_simple_fact(question: str) -> bool:
+    """短、无复合标记、无指代承接词的事实问题。
+
+    这类问题按原样检索即可：再让模型改写只会多出几条等价查询，增加延迟与
+    token 成本，却换不来新证据。判定偏保守，宁可放过含复合标记的问题。
+    """
+    text = question.strip()
+    if not text or len(text) > SIMPLE_FACT_MAX_CHARS:
+        return False
+    return not looks_compound(text) and not looks_followup(text)
+
+
 def history_for_question(question: str, history: list[Message]) -> list[Message]:
     """独立新问题不与旧话题串联，只有省略式追问才携带会话历史。"""
     return history if looks_followup(question) else []
@@ -202,7 +217,7 @@ def plan_queries(
 ) -> list[str]:
     history = history_for_question(question, history)
     is_long = len(question.strip()) > MAX_QUERY_CHARS
-    if config is None:
+    if config is None or looks_simple_fact(question):
         return split_long_query(question) if is_long else [question]
     needs_planning = (
         is_long or looks_compound(question) or (bool(history) and looks_followup(question))

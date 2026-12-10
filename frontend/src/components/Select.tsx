@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 export interface SelectOption {
@@ -107,7 +101,9 @@ export function Select({
     const selectedOption = listRef.current?.querySelector<HTMLButtonElement>(
       '[aria-selected="true"]',
     );
-    (selectedOption ?? listRef.current?.querySelector<HTMLButtonElement>("button"))?.focus({
+    (
+      selectedOption ?? listRef.current?.querySelector<HTMLButtonElement>("button")
+    )?.focus({
       preventScroll: true,
     });
   }, [open, placement]);
@@ -202,7 +198,9 @@ export function Select({
         }`}
       >
         <span className="min-w-0 flex-1">
-          <span className={`block truncate ${selected ? "font-medium text-ink" : "text-ink-mute"}`}>
+          <span
+            className={`block truncate ${selected ? "font-medium text-ink" : "text-ink-mute"}`}
+          >
             {selected?.label ?? placeholder}
           </span>
           {selected?.description ? (
@@ -264,7 +262,9 @@ export function Select({
                     }`}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-ui-sm ${active ? "font-semibold text-accent" : "text-ink"}`}>
+                      <span
+                        className={`block truncate text-ui-sm ${active ? "font-semibold text-accent" : "text-ink"}`}
+                      >
                         {option.label}
                       </span>
                       {option.description ? (

@@ -153,17 +153,27 @@ export function setThemeMode(theme: ThemeMode, origin?: ThemeOrigin): void {
     root.style.setProperty("--theme-circle-x", `${x}px`);
     root.style.setProperty("--theme-circle-y", `${y}px`);
     root.style.setProperty("--theme-circle-radius", `${radius}px`);
+    // 视图过渡是全局的：打标记让 CSS 只给主题切换套用圆形扩散，
+    // 不把路由切换的淡入淡出叠进来。
+    root.dataset.vt = "theme";
+    const clearScope = () => {
+      if (root.dataset.vt === "theme") {
+        delete root.dataset.vt;
+      }
+    };
     try {
-      document.startViewTransition(() => {
+      const transition = document.startViewTransition(() => {
         // 新主题的 DOM 必须在快照前同步完成，否则会先截到旧主题再闪一下。
         flushSync(() => {
           applyTheme(theme);
           notify();
         });
       });
+      transition.finished.then(clearScope, clearScope);
     } catch {
       // 上一个过渡还没结束就又切主题时 startViewTransition 会抛错，
       // 这时直接落地新主题，避免内存、DOM 与本地存储三者不一致。
+      clearScope();
       applyTheme(theme);
       notify();
     }

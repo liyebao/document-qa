@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import {
   cancelReindex,
   createConversation,
@@ -35,6 +35,31 @@ import { DocumentSection } from "../components/DocumentSection";
 import { Modal } from "../components/Modal";
 import { Popconfirm } from "../components/Popconfirm";
 import { ProgressMeter } from "../components/ProgressMeter";
+
+/** 轮询返回的文件数组只有状态变化时才更新 React 状态，减少文件区整页重绘。 */
+function sameDocumentList(previous: DocumentItem[], next: DocumentItem[]): boolean {
+  if (previous.length !== next.length) {
+    return false;
+  }
+  return previous.every((document, index) => {
+    const other = next[index];
+    return (
+      document.id === other.id &&
+      document.filename === other.filename &&
+      document.status === other.status &&
+      document.progress === other.progress &&
+      document.progress_stage === other.progress_stage &&
+      document.reindex_status === other.reindex_status &&
+      document.reindex_progress === other.reindex_progress &&
+      document.reindex_progress_stage === other.reindex_progress_stage &&
+      document.reindex_error === other.reindex_error &&
+      document.is_enabled === other.is_enabled &&
+      document.is_current === other.is_current &&
+      document.version === other.version &&
+      document.failure_reason === other.failure_reason
+    );
+  });
+}
 
 export function CollectionPage() {
   const params = useParams<{ collectionId: string }>();
@@ -115,7 +140,10 @@ export function CollectionPage() {
         documentSequence.current.isCurrent(request) &&
         collectionIdRef.current === collectionId
       ) {
-        setDocuments(items);
+        // 轮询期间状态大部分没变；避免每秒替换整个数组，导致文件区整页重绘。
+        setDocuments((previous) =>
+          sameDocumentList(previous, items) ? previous : items,
+        );
       }
     } catch (err) {
       if (
@@ -250,7 +278,7 @@ export function CollectionPage() {
     const failures: Array<{ file: File; reason: string }> = [];
     // 内容重复不是失败：资料集里已经有同一份文件，跳过即可，不该报成红色错误。
     const skipped: string[] = [];
-    // 限并发 3 个：既比串行快，又不会一次把上传限流打满。
+    // 限并发 2 个：既比串行快，又避免多份大文件同时占用上传/入库资源。
     const worker = async () => {
       while (queue.length > 0) {
         const file = queue.shift();
@@ -270,7 +298,7 @@ export function CollectionPage() {
     };
     try {
       await Promise.all(
-        Array.from({ length: Math.min(3, queue.length) }, () => worker()),
+        Array.from({ length: Math.min(2, queue.length) }, () => worker()),
       );
       await refreshDocuments();
       if (failures.length > 0) {
@@ -523,7 +551,27 @@ export function CollectionPage() {
   }
 
   if (loading) {
-    return <p className="py-10 text-xs text-ink-mute">读取资料集…</p>;
+    // 加载态保留与真实顶栏同尺寸、同名的容器：从资料库卡片进来时，
+    // 容器转换才有目标可变形，不会先长成一行文字再跳成顶栏。
+    return (
+      <div className="collection-canvas mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5">
+        <header
+          aria-busy="true"
+          className="collection-hero glass-panel px-6 py-6 sm:px-7"
+        >
+          <div className="flex items-center gap-1.5 font-mono text-ui-xs font-semibold uppercase tracking-[0.12em] text-ink-mute">
+            <ArrowLeft strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
+            返回资料集列表
+          </div>
+          <p className="mt-4 text-ui-xs text-ink-mute">读取资料集…</p>
+          <div className="mt-2 h-9 w-56 max-w-full animate-pulse rounded-lg bg-paper-deep" />
+          <div className="mt-4 flex gap-2">
+            <div className="h-6 w-28 animate-pulse rounded-md bg-paper-deep" />
+            <div className="h-6 w-20 animate-pulse rounded-md bg-paper-deep" />
+          </div>
+        </header>
+      </div>
+    );
   }
 
   if (!collection) {

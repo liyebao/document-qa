@@ -3,10 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { listCollections } from "../api/collections";
-import {
-  subscribeReindexStarted,
-  type ReindexFinishedDetail,
-} from "../app/reindexWatch";
+import { subscribeReindexStarted, type ReindexFinishedDetail } from "../app/reindexWatch";
 
 const AUTO_DISMISS_MS = 8000;
 const POLL_MS = 3000;
@@ -66,7 +63,10 @@ export function ReindexToast() {
         watchingRef.current = next;
         setWatching(next);
       }
-      if (finished && window.location.pathname !== `/collections/${finished.collectionId}`) {
+      if (
+        finished &&
+        window.location.pathname !== `/collections/${finished.collectionId}`
+      ) {
         setDetail(finished);
       }
     } catch {

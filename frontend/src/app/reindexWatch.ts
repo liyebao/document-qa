@@ -17,9 +17,7 @@ export interface ReindexStartedDetail {
 const STARTED_EVENT = "kb:reindex-started";
 
 export function notifyReindexStarted(detail: ReindexStartedDetail): void {
-  window.dispatchEvent(
-    new CustomEvent<ReindexStartedDetail>(STARTED_EVENT, { detail }),
-  );
+  window.dispatchEvent(new CustomEvent<ReindexStartedDetail>(STARTED_EVENT, { detail }));
 }
 
 export function subscribeReindexStarted(

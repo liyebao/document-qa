@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  subscribeAnswerFinished,
-  type AnswerFinishedDetail,
-} from "../app/chatStreams";
+import { subscribeAnswerFinished, type AnswerFinishedDetail } from "../app/chatStreams";
 
 const AUTO_DISMISS_MS = 6000;
 
@@ -53,7 +50,9 @@ export function AnswerToast() {
           className={`mt-1.5 size-2 shrink-0 rounded-full ${finished ? "bg-jade" : "bg-vermilion"}`}
         />
         <div className="min-w-0 flex-1">
-          <p className={`truncate text-sm font-semibold ${finished ? "text-ink" : "text-vermilion"}`}>
+          <p
+            className={`truncate text-sm font-semibold ${finished ? "text-ink" : "text-vermilion"}`}
+          >
             「{detail.title}」{finished ? "回答已完成" : "回答失败"}
           </p>
           <Link

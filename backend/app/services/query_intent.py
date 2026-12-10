@@ -225,6 +225,21 @@ def is_summary_question(question: str) -> bool:
     return bool(_SUMMARY_PATTERN.search(normalize_text(question)))
 
 
+_ALL_DOCUMENTS_PATTERN = re.compile(
+    r"这些文件|这些资料|所有文件|所有资料|全部文件|全部资料|各自文件|"
+    r"每份文件|每个文件|各个文件|这批文件|资料里的文件|文件清单|文件列表"
+)
+
+
+def asks_about_all_documents(question: str) -> bool:
+    """问题要求覆盖资料集里的每一份文件，而不是某一份。
+
+    「这些文件分别是什么类型、讲什么」不含「总结/讲什么」也会要求逐份说明；
+    只按总结类问题判断会让最后几份文件没有证据，回答就漏掉它们。
+    """
+    return bool(_ALL_DOCUMENTS_PATTERN.search(normalize_text(question)))
+
+
 def is_topic_probe(question: str) -> bool:
     """短主题词问题：没有编号、没有数量，只给了一个题目。
 

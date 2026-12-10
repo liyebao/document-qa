@@ -359,7 +359,7 @@ export function DocumentSection({
                         value={progress}
                         stage={document.progress_stage}
                         label={`${document.filename} 处理进度`}
-                        className="mt-6 max-w-[20rem]"
+                        className="mt-3 max-w-[20rem]"
                       />
                     )}
                     {showReindexProgress && (
@@ -367,7 +367,7 @@ export function DocumentSection({
                         value={reindexProgress}
                         stage={document.reindex_progress_stage ?? "重建索引中"}
                         label={`${document.filename} 重建索引进度`}
-                        className="mt-6 max-w-[20rem]"
+                        className="mt-3 max-w-[20rem]"
                       />
                     )}
                     {showReindexProgress &&
@@ -424,11 +424,7 @@ export function DocumentSection({
                       className="row-action gap-1.5"
                       title="查看解析后的切片与 ordinal"
                     >
-                      <Layers
-                        strokeWidth={1.7}
-                        aria-hidden="true"
-                        className="h-3 w-3"
-                      />
+                      <Layers strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
                       切片
                     </button>
                   ) : null}
@@ -454,11 +450,7 @@ export function DocumentSection({
                     className="row-action gap-1.5"
                     title="下载原文件"
                   >
-                    <Download
-                      strokeWidth={1.7}
-                      aria-hidden="true"
-                      className="h-3 w-3"
-                    />
+                    <Download strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
                     下载
                   </a>
                   <button
@@ -471,11 +463,7 @@ export function DocumentSection({
                     {document.is_enabled ? "停用" : "启用"}
                   </button>
                   <label className="row-action cursor-pointer gap-1.5">
-                    <FileText
-                      strokeWidth={1.7}
-                      aria-hidden="true"
-                      className="h-3 w-3"
-                    />
+                    <FileText strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
                     替换
                     <input
                       type="file"

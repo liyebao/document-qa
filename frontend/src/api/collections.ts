@@ -1,11 +1,7 @@
 /** 资料集与会话的接口封装。 */
 
 import { request } from "./client";
-import type {
-  CollectionOut,
-  CollectionSummary,
-  ConversationSummary,
-} from "./types";
+import type { CollectionOut, CollectionSummary, ConversationSummary } from "./types";
 
 export function listCollections(): Promise<CollectionSummary[]> {
   return request<CollectionSummary[]>("/collections");

@@ -186,6 +186,57 @@ def test_query_excerpt_keeps_all_requested_codes(tmp_path) -> None:
     assert "A10 | 乙公司" in excerpt
 
 
+def test_query_excerpt_expands_merged_booth_rows(tmp_path) -> None:
+    """合并单元格：同一展位的后续行首列为空，但必须一起出现在摘录里。
+
+    真实表格里 A01 有 6 条职位，只有首行写展位号。按行匹配时若不向上填充，
+    摘录只会包含首行，回答就会变成「一个展位只有一条职位」。
+    """
+    path = tmp_path / "参会企业.xlsx"
+    _write_xlsx(
+        path,
+        [
+            ["展位号", "用人单位名称", "职位名称", "岗位数"],
+            ["A01", "甲公司", "工程师", 2],
+            ["", "", "技术员", 3],
+            ["", "", "质检员", 1],
+            ["B01", "乙公司", "店长", 4],
+            ["", "", "店员", 5],
+        ],
+    )
+
+    excerpt = table_stats.query_excerpt(path, "xlsx", "A1、b1")
+
+    assert excerpt is not None
+    assert "共命中 5 行" in excerpt
+    assert "工程师" in excerpt
+    assert "技术员" in excerpt
+    assert "质检员" in excerpt
+    assert "店长" in excerpt
+    assert "店员" in excerpt
+
+
+def test_query_excerpt_raises_row_cap_for_many_codes(tmp_path) -> None:
+    """点名对象多时，行数上限要随对象数放大，不能固定卡在 12 行。"""
+    rows: list[list] = [["展位号", "用人单位名称", "职位名称", "岗位数"]]
+    codes = [f"A{index:02d}" for index in range(1, 9)]
+    for code in codes:
+        # 每个展位 3 条职位，只有首行写展位号。
+        rows.append([code, "某公司", "岗位一", 1])
+        rows.append(["", "", "岗位二", 1])
+        rows.append(["", "", "岗位三", 1])
+    path = tmp_path / "多展位.xlsx"
+    _write_xlsx(path, rows)
+
+    excerpt = table_stats.query_excerpt(path, "xlsx", "、".join(codes))
+
+    assert excerpt is not None
+    assert "仅显示前" not in excerpt
+    for code in codes:
+        assert code in excerpt
+    assert excerpt.count("岗位三") == 8
+
+
 def test_query_excerpt_skips_merged_title_rows(tmp_path) -> None:
     """Excel 前面的合并标题/说明行不能被当成表头。"""
     path = tmp_path / "带标题的体测表.xlsx"

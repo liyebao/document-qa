@@ -11,7 +11,12 @@ from app.models.document import Document
 from app.models.message import MESSAGE_ROLE_ASSISTANT, MESSAGE_STATUS_COMPLETED
 from app.models.user import User
 from app.services import answering
-from app.services.answering import INSUFFICIENT_TEXT, SYSTEM_PROMPT, DocumentQAAgent
+from app.services.answering import (
+    INSUFFICIENT_TEXT,
+    SYSTEM_PROMPT,
+    DocumentQAAgent,
+    _tidy_answer,
+)
 
 
 def _document(collection_id: uuid.UUID, name: str = "note.md") -> Document:
@@ -260,3 +265,21 @@ def test_streaming_smalltalk_emits_delta_and_done_without_retrieval(monkeypatch)
     assert events[-1]["data"]["assistant_message"]["status"] == MESSAGE_STATUS_COMPLETED
     assert events[-1]["data"]["assistant_message"]["retrieval_trace"] == {}
     assert user.display_name == "测试用户甲"
+
+
+def test_tidy_answer_corrects_declared_file_count() -> None:
+    answer = """## 第一条 / 第二十一条（分属 4 份文件）
+
+### 《甲条例》
+- 第一条：甲
+
+### 《乙条例》
+- 第一条：乙
+
+### 《丙条例》
+- 第一条：丙
+"""
+    tidied = _tidy_answer(answer, "第一条")
+
+    assert "分属 3 份文件" in tidied
+    assert "分属 4 份文件" not in tidied

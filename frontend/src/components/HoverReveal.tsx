@@ -69,12 +69,7 @@ export function HoverReveal({ label, children, className }: Props) {
   useEffect(() => clearTimer, []);
 
   return (
-    <span
-      ref={anchorRef}
-      className={className}
-      onMouseEnter={show}
-      onMouseLeave={hide}
-    >
+    <span ref={anchorRef} className={className} onMouseEnter={show} onMouseLeave={hide}>
       {children}
       {placement &&
         createPortal(

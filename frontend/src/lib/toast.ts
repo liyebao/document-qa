@@ -105,13 +105,3 @@ export function showUndoToast(input: {
     },
   });
 }
-
-/** 测试或退出登录时清空所有提示，避免跨用例残留。 */
-export function clearToasts(): void {
-  for (const timer of timers.values()) {
-    window.clearTimeout(timer);
-  }
-  timers.clear();
-  items = [];
-  emit();
-}

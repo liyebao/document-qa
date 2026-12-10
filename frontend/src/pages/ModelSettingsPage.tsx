@@ -113,7 +113,9 @@ export function ModelSettingsPage() {
       return;
     }
     const { configId, providerLabel } = deleteAsk;
-    const providerKey = settings?.configs.find((item) => item.id === configId)?.provider_key;
+    const providerKey = settings?.configs.find(
+      (item) => item.id === configId,
+    )?.provider_key;
     setDeletePending(true);
     try {
       await deleteProvider(configId);

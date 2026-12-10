@@ -104,7 +104,10 @@ export function SavedConfigList({ settings, testingId, onTest, onDelete }: Props
                   <button
                     type="button"
                     onClick={() =>
-                      onDelete(config.id, config.display_name ?? provider?.label ?? config.provider_key)
+                      onDelete(
+                        config.id,
+                        config.display_name ?? provider?.label ?? config.provider_key,
+                      )
                     }
                     className="row-action hover:text-vermilion"
                   >

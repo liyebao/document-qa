@@ -76,7 +76,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-6 z-[68] flex flex-col items-center gap-2 px-3"
+      className="pointer-events-none fixed inset-x-0 top-4 z-[68] flex flex-col items-center gap-2 px-3"
     >
       {items.map((item) => {
         const tone = TONE_STYLE[item.tone];

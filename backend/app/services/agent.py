@@ -58,6 +58,20 @@ def _code_variants(query: str) -> list[str]:
     return variants
 
 
+def requested_codes(question: str) -> list[str]:
+    """问题里点名的编号对象，统一成补零形式（A1 → A01），去重保序。
+
+    用于判断「用户到底点名了几个对象」：点名两个以上时，证据必须逐个覆盖，
+    否则回答只会列出检索恰好命中的那部分。
+    """
+    codes: list[str] = []
+    for match in _CODE_PATTERN.finditer(question):
+        code = f"{match.group(1).upper()}{match.group(2).zfill(2)}"
+        if code not in codes:
+            codes.append(code)
+    return codes
+
+
 def _contains_code(text: str, code: str) -> bool:
     return bool(
         re.search(
@@ -295,7 +309,11 @@ class DocumentQAAgent:
         )
 
     def _exact_code_candidates(self, query: str) -> list[uuid.UUID]:
-        """对查询中的短编号做精确召回，避免 A40/C10/D01 被长文本淹没。"""
+        """对查询中的短编号做精确召回，避免 A40/C10/D01 被长文本淹没。
+
+        返回顺序按「每个编号先给一块」排列：点名五个展位时，只按数据库顺序
+        截前 N 块会让后面几个展位完全拿不到证据，回答自然只列出一部分。
+        """
         codes = _code_variants(query)
         if not codes:
             return []
@@ -314,25 +332,34 @@ class DocumentQAAgent:
             select(Chunk.id, Chunk.text)
             .join(Document, Chunk.document_id == Document.id)
             .where(*conditions)
-            .limit(settings.retrieval_candidates * 4)
+            .limit(settings.retrieval_candidates * 6)
         ).all()
-        matched: list[uuid.UUID] = []
-        table_matched: list[uuid.UUID] = []
+        by_code: dict[str, list[uuid.UUID]] = {code: [] for code in codes}
+        table_by_code: dict[str, list[uuid.UUID]] = {code: [] for code in codes}
         for chunk_id, text in rows:
-            if not any(_contains_code(text or "", code) for code in codes):
-                continue
-            matched.append(chunk_id)
-            # 展位号多在表格首列：`| C10 | ...`。优先这些行，避免代码示例里的 D01 污染。
-            if any(
-                re.search(
-                    rf"\|\s*{re.escape(code)}\s*\|",
-                    text or "",
-                    re.IGNORECASE,
-                )
-                for code in codes
-            ):
-                table_matched.append(chunk_id)
-        return (table_matched or matched)[: settings.retrieval_candidates]
+            body = text or ""
+            for code in codes:
+                if not _contains_code(body, code):
+                    continue
+                by_code[code].append(chunk_id)
+                # 展位号多在表格首列：`| C10 | ...`。优先这些行，避免代码示例里的 D01 污染。
+                if re.search(rf"\|\s*{re.escape(code)}\s*\|", body, re.IGNORECASE):
+                    table_by_code[code].append(chunk_id)
+        limit = max(settings.retrieval_candidates, min(60, 2 * len(codes)))
+        ordered: list[uuid.UUID] = []
+        # 第一轮：每个编号各取一块（表格行优先），保证点名对象都有证据。
+        for code in codes:
+            for chunk_id in (table_by_code[code] or by_code[code])[:1]:
+                if chunk_id not in ordered:
+                    ordered.append(chunk_id)
+        # 第二轮：同一编号的其余块，直到达到总上限。
+        for code in codes:
+            for chunk_id in table_by_code[code] or by_code[code]:
+                if len(ordered) >= limit:
+                    return ordered
+                if chunk_id not in ordered:
+                    ordered.append(chunk_id)
+        return ordered
 
     def search_documents(self, query: str, *, query_index: int = 0) -> list[uuid.UUID]:
         settings = get_settings()
@@ -732,15 +759,26 @@ class DocumentQAAgent:
         return executed
 
     def expand_evidence_for_full_document(
-        self, document_ids: list[uuid.UUID] | None = None
+        self,
+        document_ids: list[uuid.UUID] | None = None,
+        codes: list[str] | None = None,
     ) -> int:
         """补齐命中文档的原文序列，供计数/全量类问题核对首尾与缺口。
 
         短主题词问题只扫排名最高的那一份，避免无关文档把上下文撑满。
+        点名多个编号时传 ``codes``：只补含这些编号的文档，不把同资料集里
+        无关的文件也整份塞进来。
         """
         settings = get_settings()
         if document_ids is None:
-            document_ids = list(dict.fromkeys(item.document.id for item in self.evidence))
+            if codes:
+                document_ids = self._documents_containing_codes(codes)
+            else:
+                document_ids = list(
+                    dict.fromkeys(item.document.id for item in self.evidence)
+                )
+        if not document_ids:
+            return 0
         rows = full_doc.fetch_document_chunks(
             self.db,
             collection_id=self.collection.id,
@@ -783,6 +821,29 @@ class DocumentQAAgent:
         self.full_scan_chunks += added
         return added
 
+    def _documents_containing_codes(self, codes: list[str]) -> list[uuid.UUID]:
+        """哪些文档的检索文本里出现过点名编号（用于点名式问题的定向补证）。"""
+        normalized = list(dict.fromkeys(_code_variants(" ".join(codes))))
+        if not normalized:
+            return []
+        conditions = [
+            Document.collection_id == self.collection.id,
+            Document.status == DOCUMENT_STATUS_READY,
+            Document.deleted_at.is_(None),
+            Document.is_enabled.is_(True),
+            Document.is_current.is_(True),
+            or_(*[Chunk.search_text.ilike(f"%{code}%") for code in normalized]),
+        ]
+        if self.document_ids is not None:
+            conditions.append(Document.id.in_(self.document_ids))
+        rows = self.db.execute(
+            select(Chunk.document_id)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(*conditions)
+            .distinct()
+        ).all()
+        return [row[0] for row in rows]
+
     def _collect_table_stats(self, document_ids: list[uuid.UUID]) -> None:
         """表格类文档直接算行数：计数问题不该靠模型从片段里目测。"""
         seen: list[Document] = []
@@ -809,33 +870,48 @@ class DocumentQAAgent:
                         self.table_excerpts = {}
                     self.table_excerpts[document.id] = excerpt
 
-    def ensure_code_coverage(self, question: str, limit: int = 2) -> int:
-        """把问题中的 C10/A01 这类短编号对应行补进证据。
+    def ensure_code_coverage(self, question: str) -> int:
+        """把问题中点名的每个编号各补一块证据，而不是只补前两条。
 
         混合问题「C10、区块链」里，C10 命中往往只有一行，RRF 后容易被
-        区块链相关的大段内容挤出 top_k；这里按短编号做一次硬补证。
+        区块链相关的大段内容挤出 top_k；点名多个展位时，固定只补两块会让
+        其余展位完全没有原文，回答就只能列出一部分。这里按「还缺哪个编号」
+        逐个补，预算随缺失编号数放大并有硬上限。
         """
-        if not _code_variants(question):
+        codes = _code_variants(question)
+        if not codes:
             return 0
-        covered = {item.chunk.id for item in self.evidence}
-        chunk_ids = [
+        covered_ids = {item.chunk.id for item in self.evidence}
+        covered_text = "\n".join(item.chunk.text or "" for item in self.evidence)
+        remaining = [code for code in codes if not _contains_code(covered_text, code)]
+        if not remaining:
+            return 0
+        candidates = [
             chunk_id
             for chunk_id in self._exact_code_candidates(question)
-            if chunk_id not in covered
-        ][:limit]
+            if chunk_id not in covered_ids
+        ]
         entries = _load_entries(
             self.db,
-            chunk_ids,
+            candidates,
             self.collection.id,
             self.document_ids,
         )
-        added = 0
+        budget = _FillBudget(
+            max_chunks=min(12, max(2, len(remaining) + 2)),
+            max_chars=max(1600, 800 * len(remaining)),
+        )
         new_items: list[EvidenceItem] = []
-        for chunk_id in chunk_ids:
+        for chunk_id in candidates:
             entry = entries.get(chunk_id)
             if entry is None:
                 continue
             chunk, document = entry
+            text = chunk.text or ""
+            if not any(_contains_code(text, code) for code in remaining):
+                continue
+            if not budget.allow(len(text)):
+                continue
             self._chunks[chunk_id] = entry
             self._chunk_queries.setdefault(chunk_id, set()).add(EXPANSION_QUERY_INDEX)
             new_items.append(
@@ -847,14 +923,19 @@ class DocumentQAAgent:
                     query_indices={EXPANSION_QUERY_INDEX},
                 )
             )
-            added += 1
+            budget.consume(len(text))
+            remaining = [
+                code for code in remaining if not _contains_code(text, code)
+            ]
+            if not remaining:
+                break
         if new_items:
             # 编号行的证据量很小，但最容易被大段主题内容挤出注意力；
             # 放到最前面，并重排引用编号。
             self.evidence[0:0] = new_items
             for index, item in enumerate(self.evidence, start=1):
                 item.index = index
-        return added
+        return len(new_items)
 
     def ensure_table_coverage(self, question: str, limit: int = 3) -> int:
         """把当前资料集中与问题实体匹配的表格文档补进证据。
@@ -954,8 +1035,12 @@ class DocumentQAAgent:
                 break
         return added
 
-    def ensure_document_coverage(self, max_documents: int = 6) -> int:
-        """总结类问题给每份资料补一条代表片段，避免只答到排名第一的文件。"""
+    def ensure_document_coverage(self, max_documents: int = 15) -> int:
+        """总结类/整批文件类问题给每份资料补一条代表片段，避免只答到排名靠前的文件。
+
+        上限与提示词里的「最多 15 份」保持一致：只补每份的开头一段，成本低，
+        但能保证最后一两份文件也有原文可引，不会被「最多 6 份」直接省略。
+        """
         covered = {item.document.id for item in self.evidence}
         rows = full_doc.fetch_spread_chunks(
             self.db,

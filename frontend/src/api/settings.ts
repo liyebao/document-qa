@@ -13,7 +13,9 @@ export function fetchUserPreferences(): Promise<UserPreferences> {
   return request<UserPreferences>("/settings/preferences");
 }
 
-export function saveUserPreferences(displayName: string | null): Promise<UserPreferences> {
+export function saveUserPreferences(
+  displayName: string | null,
+): Promise<UserPreferences> {
   return request<UserPreferences>("/settings/preferences", {
     method: "PATCH",
     body: JSON.stringify({ display_name: displayName }),

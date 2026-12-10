@@ -33,7 +33,7 @@ export function CollectionHeader({
   onCreateConversation,
 }: Props) {
   return (
-    <header className="glass-panel px-6 py-6 sm:px-7">
+    <header className="collection-hero glass-panel px-6 py-6 sm:px-7">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="min-w-0">
           <Link
@@ -73,7 +73,7 @@ export function CollectionHeader({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-ink-line bg-paper-sunken/80 px-2 py-1 text-ui-xs leading-none text-ink-soft">
               <Database strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
-              <span>索引{" "}</span>
+              <span>索引 </span>
               <span className="font-mono font-semibold tabular-nums text-ink">
                 v{collection.index_version}
               </span>

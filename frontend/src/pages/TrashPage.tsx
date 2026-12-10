@@ -224,11 +224,11 @@ export function TrashPage() {
               彻底删除才会清理文件与片段。
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-accent/25 bg-accent/10 px-2 py-1.5">
             {selectMode ? (
               <>
                 <span
-                  className="font-mono text-ui-2xs tabular-nums text-ink-mute"
+                  className="font-mono text-ui-2xs tabular-nums text-accent"
                   aria-live="polite"
                 >
                   已选 {selected.length}
@@ -258,7 +258,7 @@ export function TrashPage() {
                 onClick={() => setSelectMode(true)}
                 aria-label="多选回收站内容"
                 title="多选回收站内容"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-ink-line text-ink-mute transition duration-200 hover:border-accent/40 hover:bg-accent-wash hover:text-accent"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent shadow-sm transition duration-200 hover:border-accent hover:bg-accent hover:text-white"
               >
                 <ListChecks className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
               </button>
@@ -277,7 +277,7 @@ export function TrashPage() {
       ) : null}
 
       {selectMode ? (
-        <div className="surface flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="surface sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 border-accent/30 bg-accent/5 px-4 py-3 shadow-card ring-1 ring-accent/10">
           <p className="text-ui-2xs leading-6 text-ink-soft">
             恢复选中的内容，或彻底删除后清理文件与片段（不可恢复）。
           </p>
@@ -308,7 +308,7 @@ export function TrashPage() {
         <div className="surface flex flex-col items-center px-6 py-14 text-center">
           <span
             aria-hidden="true"
-            className="grid h-12 w-12 place-items-center rounded-2xl bg-paper-sunken text-ink-mute"
+            className="grid h-12 w-12 place-items-center rounded-2xl border border-accent/25 bg-accent/10 text-accent shadow-card"
           >
             <Trash2 className="h-5 w-5" strokeWidth={1.7} />
           </span>

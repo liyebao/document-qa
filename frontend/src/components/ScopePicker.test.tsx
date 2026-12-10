@@ -54,11 +54,7 @@ function renderPicker(
 ) {
   act(() =>
     root.render(
-      <ScopePicker
-        documents={documents}
-        selectedIds={selectedIds}
-        onChange={onChange}
-      />,
+      <ScopePicker documents={documents} selectedIds={selectedIds} onChange={onChange} />,
     ),
   );
   return onChange;
@@ -68,18 +64,13 @@ function openPicker() {
   const trigger = Array.from(container.querySelectorAll("button")).find((item) =>
     item.textContent?.includes("整个资料集"),
   );
-  act(() =>
-    trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true })),
-  );
+  act(() => trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   return container.querySelector<HTMLElement>('[role="dialog"]');
 }
 
 describe("ScopePicker", () => {
   it("勾选文件时把文档 ID 交给父组件", () => {
-    const documents = [
-      documentItem("d1", "制度.pdf"),
-      documentItem("d2", "名单.xlsx"),
-    ];
+    const documents = [documentItem("d1", "制度.pdf"), documentItem("d2", "名单.xlsx")];
     const onChange = renderPicker(documents);
 
     const dialog = openPicker();
@@ -87,19 +78,14 @@ describe("ScopePicker", () => {
     expect(dialog?.textContent).toContain("制度.pdf");
     expect(dialog?.textContent).toContain("共 2 份可检索文件");
 
-    const checkbox = dialog!.querySelector<HTMLInputElement>(
-      'input[type="checkbox"]',
-    );
+    const checkbox = dialog!.querySelector<HTMLInputElement>('input[type="checkbox"]');
     act(() => checkbox!.click());
 
     expect(onChange).toHaveBeenCalledWith(["d1"]);
   });
 
   it("可以一键恢复整个资料集", () => {
-    const onChange = renderPicker(
-      [documentItem("d1", "制度.pdf")],
-      ["d1"],
-    );
+    const onChange = renderPicker([documentItem("d1", "制度.pdf")], ["d1"]);
 
     expect(container.textContent).toContain("已选 1 份");
     const dialog = container.querySelector<HTMLElement>('[role="dialog"]');
@@ -108,9 +94,7 @@ describe("ScopePicker", () => {
     const trigger = Array.from(container.querySelectorAll("button")).find((item) =>
       item.textContent?.includes("已选 1 份"),
     );
-    act(() =>
-      trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true })),
-    );
+    act(() => trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     const reset = Array.from(
       container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
     ).find((item) => item.textContent?.includes("恢复整个资料集"));

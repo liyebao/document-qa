@@ -164,3 +164,12 @@ def test_summary_question_detection() -> None:
     assert query_intent.is_summary_question("帮我总结一下这三份文件")
     assert query_intent.is_summary_question("资料整体讲了什么")
     assert not query_intent.is_summary_question("第71条说什么")
+
+
+def test_all_documents_question_detection() -> None:
+    """「这些文件/所有文件」要求逐份覆盖，不能只答排名靠前的几份。"""
+    assert query_intent.asks_about_all_documents("这些文件分别是什么类型、讲什么？")
+    assert query_intent.asks_about_all_documents("所有资料里都提到了哪些公司")
+    assert query_intent.asks_about_all_documents("把文件清单列一下")
+    assert not query_intent.asks_about_all_documents("titanic.csv 有多少行")
+    assert not query_intent.asks_about_all_documents("第71条说什么")

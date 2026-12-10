@@ -103,7 +103,10 @@ function appendDelta(id: string, text: string): void {
   if (deltaFrames.has(id)) {
     return;
   }
-  deltaFrames.set(id, window.requestAnimationFrame(() => flushDelta(id)));
+  deltaFrames.set(
+    id,
+    window.requestAnimationFrame(() => flushDelta(id)),
+  );
 }
 
 const ANSWER_FINISHED_EVENT = "kb:answer-finished";

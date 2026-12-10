@@ -99,9 +99,7 @@ async function settle() {
 
 async function nextFrame() {
   await act(async () => {
-    await new Promise<void>((resolve) =>
-      window.requestAnimationFrame(() => resolve()),
-    );
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
   });
 }
 
@@ -120,12 +118,10 @@ function typeQuestion(text: string) {
 
 function captureStream() {
   const captured: { handlers: StreamHandlers; signal: AbortSignal }[] = [];
-  api.sendMessageStream.mockImplementation(
-    (_id, _text, _scope, handlers, options) => {
-      captured.push({ handlers, signal: options.signal });
-      return new Promise<void>(() => undefined);
-    },
-  );
+  api.sendMessageStream.mockImplementation((_id, _text, _scope, handlers, options) => {
+    captured.push({ handlers, signal: options.signal });
+    return new Promise<void>(() => undefined);
+  });
   return captured;
 }
 
@@ -216,7 +212,10 @@ describe("ConversationPage background answers", () => {
     // 在别的页面回答完成：结果先留在后台任务里。
     detailA = {
       ...detail("a"),
-      messages: [message("user-1", "user", "问题 A"), message("assistant-1", "assistant", "完整回答")],
+      messages: [
+        message("user-1", "user", "问题 A"),
+        message("assistant-1", "assistant", "完整回答"),
+      ],
     };
     act(() => captured[0].handlers.onDone(exchange("问题 A", "完整回答")));
     expect(getAnswer("a")?.status).toBe("done");
@@ -275,9 +274,7 @@ describe("ConversationPage background answers", () => {
   });
 
   it("会话已不存在时自动回到首页，而不是停在报错页", async () => {
-    api.getConversation.mockRejectedValue(
-      new ApiError(404, "NOT_FOUND", "会话不存在"),
-    );
+    api.getConversation.mockRejectedValue(new ApiError(404, "NOT_FOUND", "会话不存在"));
     renderPage();
     await settle();
     await settle();

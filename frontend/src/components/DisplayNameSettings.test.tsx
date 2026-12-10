@@ -39,9 +39,9 @@ describe("DisplayNameSettings", () => {
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await act(async () => {
-        container.querySelector("form")?.dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+        container
+          .querySelector("form")
+          ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
       expect(saveUserPreferences).toHaveBeenCalledWith("测试用户乙");
       expect(container.textContent).toContain("已保存");
@@ -56,9 +56,9 @@ describe("DisplayNameSettings", () => {
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await act(async () => {
-        container.querySelector("form")?.dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+        container
+          .querySelector("form")
+          ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
       expect(saveUserPreferences).toHaveBeenLastCalledWith(null);
     } finally {

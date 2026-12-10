@@ -75,11 +75,7 @@ function RoleSlot({
             className="link-quiet mt-2 inline-flex items-center gap-1 text-ui-2xs"
           >
             去绑定
-            <ArrowUpRight
-              className="h-3 w-3"
-              strokeWidth={1.7}
-              aria-hidden="true"
-            />
+            <ArrowUpRight className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
           </a>
         </div>
       )}

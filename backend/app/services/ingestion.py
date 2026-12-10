@@ -53,24 +53,23 @@ _TERM_INSERT_BATCH = 2000
 _SLIDE_FORMATS = frozenset({"pptx", "ppt"})
 # 带显式标题标记的格式：解析出来却一个标题都没有，说明抽取丢了结构，要告警。
 _STRUCTURED_FORMATS = frozenset({"html", "htm", "md", "markdown", "epub"})
-# 结构化文本的标题切块下限：攒到约 400 token 就在小节边界断开。
-# 取 0 会把每个小标题切成碎块（实测 81 块里 31 块不足 120 字），
-# 取 min_tokens(800) 又会让整节并进上一块，小节名根本进不了检索文本
-# （实测「七步全景」在 23 个块里 0 个命中）。
-_STRUCTURED_HEADING_TOKENS = 400
 
 
 def _checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def _heading_split_tokens(file_format: str) -> int | None:
-    """按格式给「标题变化才切块」的门槛；None 表示沿用 min_tokens。"""
+def _heading_split_tokens(file_format: str) -> int:
+    """按格式给「标题变化才切块」的门槛。
+
+    幻灯片按页组织，任何标题变化都切（0）；其余格式统一用
+    ``chunk_heading_split_tokens``：门槛太高会把短小节并进上一节，引用只能
+    定位到粗粒度章节；门槛为 0 又会把每个小标题切成碎块（实测 81 块里 31 块
+    不足 120 字）。当前默认值需由评测集复核。
+    """
     if file_format in _SLIDE_FORMATS:
         return 0
-    if file_format in _STRUCTURED_FORMATS:
-        return _STRUCTURED_HEADING_TOKENS
-    return None
+    return get_settings().chunk_heading_split_tokens
 
 
 def _set_progress(
@@ -615,7 +614,7 @@ def _ingest_document_locked(db: Session, document_id: uuid.UUID) -> None:
         min_tokens=settings.chunk_min_tokens,
         overlap_tokens=settings.chunk_overlap_tokens,
         # 幻灯片一页就是一个知识点，按标题切块，不让两页拼进同一块；
-        # HTML/Markdown/EPUB 有真实小节层级，攒到 400 token 就在小节边界断开。
+        # 其余格式攒到 chunk_heading_split_tokens 就在小节边界断开。
         heading_split_tokens=_heading_split_tokens(document.format),
         # 片段脱离原文后还要能自证归属：文档名进检索面包屑。
         document_title=document.filename,

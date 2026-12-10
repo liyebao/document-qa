@@ -83,17 +83,17 @@ export function MarkdownAnswer({
 
     return {
       h1: ({ children }) => (
-        <h1 className="mb-2 mt-5 text-lg font-semibold text-ink first:mt-0">
+        <h1 className="mb-2 mt-5 text-lg font-semibold text-accent-dark first:mt-0">
           {children}
         </h1>
       ),
       h2: ({ children }) => (
-        <h2 className="mb-2 mt-5 border-b border-ink-line pb-1 text-base font-semibold text-ink first:mt-0">
+        <h2 className="mb-2 mt-5 border-b border-accent/25 pb-1 text-base font-semibold text-accent-dark first:mt-0">
           {children}
         </h2>
       ),
       h3: ({ children }) => (
-        <h3 className="mb-1.5 mt-4 text-sm font-semibold text-ink first:mt-0">
+        <h3 className="mb-1.5 mt-4 text-sm font-semibold text-accent-dark first:mt-0">
           {children}
         </h3>
       ),
@@ -119,7 +119,7 @@ export function MarkdownAnswer({
         </li>
       ),
       strong: ({ children }) => (
-        <strong className="font-semibold text-ink">{children}</strong>
+        <strong className="font-semibold text-accent-dark">{children}</strong>
       ),
       em: ({ children }) => <em className="italic">{children}</em>,
       del: ({ children }) => <del className="text-ink-mute line-through">{children}</del>,
@@ -160,7 +160,9 @@ export function MarkdownAnswer({
         <thead className="bg-paper-deep text-ink">{children}</thead>
       ),
       th: ({ children }) => (
-        <th className="border-b border-ink-line px-3 py-2 font-semibold">{children}</th>
+        <th className="border-b border-ink-line px-3 py-2 font-semibold text-accent-dark">
+          {children}
+        </th>
       ),
       td: ({ children }) => (
         <td className="border-b border-ink-line px-3 py-2 align-top text-ink-soft">

@@ -56,12 +56,28 @@ def test_tool_loop_rejects_unsupported_tool(monkeypatch) -> None:
 
     monkeypatch.setattr("app.services.agent_tools._chat_with_tools", fake_chat)
     stats, executed = _run_tool_loop(
-        agent, object(), "项目有哪些风险？", [], ["项目风险"]
+        agent, object(), "项目有哪些风险以及分别的应对措施？", [], ["项目风险"]
     )
 
     assert agent.searches == []
     assert stats == {"tool_rounds": 3, "retrieval_calls": 0, "fallback": 0}
     assert executed == {}
+
+
+def test_tool_loop_limits_rounds_for_simple_fact_question(monkeypatch) -> None:
+    """简单事实问题只给一轮工具调用，避免为补背景白等模型。"""
+    agent = FakeAgent()
+
+    def fake_chat(_config, _messages, _tools):
+        return {"tool_calls": [_tool_call(name="delete_all")]}
+
+    monkeypatch.setattr("app.services.agent_tools._chat_with_tools", fake_chat)
+    stats, _executed = _run_tool_loop(
+        agent, object(), "项目正式上线日期是什么时候？", [], ["上线日期"]
+    )
+
+    assert agent.searches == []
+    assert stats["tool_rounds"] == 1
 
 
 def test_tool_loop_rejects_bad_arguments(monkeypatch) -> None:
@@ -72,7 +88,7 @@ def test_tool_loop_rejects_bad_arguments(monkeypatch) -> None:
 
     monkeypatch.setattr("app.services.agent_tools._chat_with_tools", fake_chat)
     stats, executed = _run_tool_loop(
-        agent, object(), "项目有哪些风险？", [], ["项目风险"]
+        agent, object(), "项目有哪些风险以及分别的应对措施？", [], ["项目风险"]
     )
 
     assert agent.searches == []
@@ -84,7 +100,12 @@ def test_tool_loop_enforces_retrieval_limit(monkeypatch) -> None:
     agent = FakeAgent()
     monkeypatch.setattr(
         "app.services.agent_tools.get_settings",
-        lambda: SimpleNamespace(agent_max_tool_rounds=1, agent_max_tool_calls=1),
+        lambda: SimpleNamespace(
+            agent_max_tool_rounds=1,
+            agent_max_tool_calls=1,
+            agent_simple_max_tool_rounds=1,
+            agent_simple_max_tool_calls=1,
+        ),
     )
 
     def fake_chat(_config, _messages, _tools):

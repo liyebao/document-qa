@@ -24,6 +24,9 @@ _QUERY_NOISE = re.compile(
 )
 _TERM = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]{2,}")
 _EXCERPT_MAX_COLUMNS = 10
+# 点名多个展位/编号时，行数上限随对象数放大，但仍要有硬上限防止把整张表塞进上下文。
+_MAX_EXCERPT_ROWS = 60
+_CODE_TOKEN = re.compile(r"(?<![a-z0-9])([a-z])\s*-?\s*(\d{1,3})(?![0-9])")
 
 
 def _is_number(value: str) -> bool:
@@ -127,6 +130,64 @@ def _row_score(row: list[str], terms: list[str]) -> int:
     return sum(1 for term in terms if _term_matches(term, text))
 
 
+def _fill_first_column(rows: list[list[str]]) -> list[list[str]]:
+    """把首列的合并单元格向上填充，只用于匹配，不改展示内容。
+
+    Excel 里同一展位的多条职位只在第一行写展位号，后续行首列为空。
+    不填充时按行匹配只会命中每个展位的第一行，摘录看起来就像「一个展位
+    只有一条职位」。填充后同一展位的所有行都算命中，才能整段列出。
+    """
+    filled: list[list[str]] = []
+    last = ""
+    for row in rows:
+        copied = list(row)
+        value = copied[0].strip() if copied else ""
+        if value:
+            last = value
+        elif last and copied:
+            copied[0] = last
+        filled.append(copied)
+    return filled
+
+
+def _code_terms(terms: list[str]) -> list[str]:
+    """从查询词里挑出 A01/C10 这类编号，用于保证逐项覆盖。"""
+    codes: list[str] = []
+    for term in terms:
+        match = re.fullmatch(r"([a-z])(\d{1,3})", term.casefold())
+        if not match:
+            continue
+        code = f"{match.group(1).upper()}{match.group(2).zfill(2)}"
+        if code not in codes:
+            codes.append(code)
+    return codes
+
+
+def _row_has_code(row: list[str], code: str) -> bool:
+    match = re.fullmatch(r"([A-Za-z])(\d{1,3})", code)
+    if not match:
+        return False
+    letter, digits = match.group(1).casefold(), int(match.group(2))
+    text = " ".join(row).casefold()
+    return any(
+        token.group(1) == letter and int(token.group(2)) == digits
+        for token in _CODE_TOKEN.finditer(text)
+    )
+
+
+def _priority_order(
+    hits: list[int], filled: list[list[str]], codes: list[str]
+) -> list[int]:
+    """点名编号优先：先把每个点名的编号都排进来，再按原顺序补其余命中行。"""
+    ordered: list[int] = []
+    for code in codes:
+        for index in hits:
+            if index not in ordered and _row_has_code(filled[index], code):
+                ordered.append(index)
+    ordered.extend(index for index in hits if index not in ordered)
+    return ordered
+
+
 def _markdown_cell(value: str) -> str:
     return value.replace("|", "\\|").replace("\n", " ").strip() or " "
 
@@ -161,7 +222,12 @@ def query_excerpt(
         return None
     header = [cell.strip() for cell in rows[header_index]]
     data = rows[header_index + 1 :]
-    scored = [(_row_score(row, terms), row) for row in data]
+    # 合并单元格只在首行写值：匹配用填充后的副本，展示仍用原行。
+    filled = _fill_first_column(data)
+    scored = [
+        (_row_score(filled_row, terms), row)
+        for filled_row, row in zip(filled, data)
+    ]
     best = max((score for score, _ in scored), default=0)
     if best <= 0:
         return None
@@ -170,14 +236,20 @@ def query_excerpt(
     # 纯数字才是班级/年级实体；C10 这类展位号不能要求另一张表也出现 10。
     required_numbers = [term for term in terms if term.isdigit()]
     if required_numbers and not all(
-        any(
-            _term_matches(number, " ".join(row))
-            for row in data
-        )
+        any(_term_matches(number, " ".join(row)) for row in filled)
         for number in required_numbers
     ):
         return None
-    matched = [row for score, row in scored if score == best][:max_rows]
+    # 只有「唯一最高分且大于 1」时才按最高分筛选（如问「24区块链」要排除其他年级）；
+    # 点名多个编号时每行通常只命中一个编号，此时必须把所有命中行都留下。
+    threshold = best if best > 1 else 1
+    hits = [index for index, (score, _) in enumerate(scored) if score >= threshold]
+    codes = _code_terms(terms)
+    if codes:
+        # 一个展位常有多条职位，行数上限按点名对象数放大；同时仍有硬上限。
+        max_rows = min(_MAX_EXCERPT_ROWS, max(max_rows, 4 * len(codes)))
+    selected = sorted(_priority_order(hits, filled, codes)[:max_rows])
+    matched = [data[index] for index in selected]
     width = max((len(row) for row in matched), default=0)
     width = min(width, len(header), _EXCERPT_MAX_COLUMNS)
     if width <= 0:
@@ -185,14 +257,14 @@ def query_excerpt(
     columns = list(range(width))
     lines = [
         "按问题实体从原表筛出的相关行（表头为原表列名，输出时逐字沿用；"
-        f"共命中 {sum(1 for score, _ in scored if score == best)} 行）：",
+        f"共命中 {len(hits)} 行）：",
         "| " + " | ".join(_markdown_cell(header[index]) for index in columns) + " |",
         "| " + " | ".join("---" for _ in columns) + " |",
     ]
     for row in matched:
         padded = [row[index] if index < len(row) else "" for index in columns]
         lines.append("| " + " | ".join(_markdown_cell(cell) for cell in padded) + " |")
-    if sum(1 for score, _ in scored if score == best) > len(matched):
+    if len(hits) > len(matched):
         lines.append(f"（仅显示前 {len(matched)} 行，其余匹配行未展开）")
     return "\n".join(lines)
 

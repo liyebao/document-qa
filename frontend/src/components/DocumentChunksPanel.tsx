@@ -112,7 +112,8 @@ export function DocumentChunksPanel({ request, onClose }: Props) {
   }, [request.documentId, reloadKey]);
 
   const blocks = useMemo(
-    () => (data ? [...data.blocks].sort((left, right) => left.ordinal - right.ordinal) : []),
+    () =>
+      data ? [...data.blocks].sort((left, right) => left.ordinal - right.ordinal) : [],
     [data],
   );
   const normalizedQuery = query.trim().toLowerCase();
@@ -238,10 +239,7 @@ export function DocumentChunksPanel({ request, onClose }: Props) {
           {loading ? (
             <div className="space-y-3 px-4 py-4">
               {[0, 1, 2].map((item) => (
-                <div
-                  key={item}
-                  className="h-28 animate-pulse rounded-xl bg-paper-deep"
-                />
+                <div key={item} className="h-28 animate-pulse rounded-xl bg-paper-deep" />
               ))}
             </div>
           ) : error ? (
@@ -289,9 +287,7 @@ export function DocumentChunksPanel({ request, onClose }: Props) {
                       onClick={() => selectBlock(block)}
                       aria-pressed={active}
                       className={`w-full px-4 py-3 text-left transition duration-150 ease-out ${
-                        active
-                          ? "bg-accent-wash/45"
-                          : "hover:bg-paper-deep/60"
+                        active ? "bg-accent-wash/45" : "hover:bg-paper-deep/60"
                       }`}
                     >
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

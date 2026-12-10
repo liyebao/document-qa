@@ -379,7 +379,9 @@ export function DocumentPreviewPanel({ request, onClose }: Props) {
                   ? { filter: "invert(0.9) hue-rotate(180deg)" }
                   : undefined
               }
-              className={`h-full w-full border-0 bg-white transition-[filter,opacity] duration-300 ${
+              className={`h-full w-full border-0 ${
+                theme === "dark" ? "bg-transparent" : "bg-white"
+              } transition-[filter,opacity] duration-300 ${
                 readyKey === frameKey ? "opacity-100" : "opacity-0"
               }`}
             />

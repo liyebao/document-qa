@@ -788,7 +788,7 @@ function RecentCollectionSection({
               collapsed ? "-rotate-90" : ""
             }`}
           />
-          <span className="min-w-0 flex-1 truncate text-ui-sm font-semibold tracking-[0.02em] text-ink-soft">
+          <span className="min-w-0 flex-1 truncate text-ui-sm font-semibold tracking-[0.02em] text-jade">
             {group.label}
           </span>
           <span className="shrink-0 text-xs tabular-nums text-ink-mute">
@@ -800,7 +800,7 @@ function RecentCollectionSection({
             to={`/collections/${group.collectionId}`}
             title="查看资料库文件"
             aria-label={`查看 ${group.label} 的资料库文件`}
-            className="shrink-0 rounded-lg p-1.5 text-ink-mute transition hover:bg-paper-deep hover:text-accent"
+            className="shrink-0 rounded-lg p-1.5 text-jade/80 transition hover:bg-jade/10 hover:text-jade"
           >
             <Layers className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
           </Link>
@@ -820,10 +820,10 @@ function RecentCollectionSection({
               const label = (
                 <span className="min-w-0 flex-1">
                   <span
-                    className={`flex min-w-0 items-center gap-1.5 text-ui-base font-medium ${
+                    className={`flex min-w-0 items-center gap-1.5 text-ui-sm font-medium ${
                       !selectMode && active
                         ? "text-accent"
-                        : "text-ink-soft group-hover:text-ink"
+                        : "text-ink group-hover:text-accent"
                     }`}
                   >
                     <span className="truncate" title={item.title}>

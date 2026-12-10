@@ -64,7 +64,13 @@ describe("chatStreams", () => {
   it("每个会话的流互相隔离，停止只中止自己的请求", async () => {
     const captured: { handlers: Handlers; signal: AbortSignal }[] = [];
     api.sendMessageStream.mockImplementation(
-      (_id: string, _text: string, _scope: string[], handlers: Handlers, options: { signal: AbortSignal }) => {
+      (
+        _id: string,
+        _text: string,
+        _scope: string[],
+        handlers: Handlers,
+        options: { signal: AbortSignal },
+      ) => {
         captured.push({ handlers, signal: options.signal });
         return new Promise<void>((_resolve, reject) => {
           options.signal.addEventListener("abort", () =>

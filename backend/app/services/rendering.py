@@ -8,7 +8,6 @@ PDF 与图片不经过这里——浏览器能自己渲染，直接内嵌原文�
 
 import csv
 import html
-import io
 import zipfile
 from pathlib import Path
 
@@ -68,6 +67,31 @@ _HTML_SHELL = """<!doctype html>
 _MAX_ROWS = 800
 _MAX_SLIDES = 200
 _MAX_PARAGRAPHS = 3000
+# CSV 预览的额外保护：列数、单格长度与单个字段的解析上限。
+_MAX_COLUMNS = 60
+_MAX_FIELD_CHARS = 2000
+_CSV_FIELD_SIZE_LIMIT = 1_000_000
+# 只读文件开头这么多字节来判断编码，不为预览把整份文件读进内存。
+_CSV_PROBE_BYTES = 65536
+
+
+def _detect_text_encoding(path: Path) -> str:
+    with path.open("rb") as handle:
+        head = handle.read(_CSV_PROBE_BYTES)
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            head.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        return encoding
+    raise ParseError("CSV 编码无法识别，请使用 UTF-8 或 GB18030")
+
+
+def _clip_field(value: str) -> str:
+    """超长单元格截断，避免单个格子把预览撑爆。"""
+    if len(value) > _MAX_FIELD_CHARS:
+        return value[:_MAX_FIELD_CHARS] + "…"
+    return value
 
 
 def _page(title: str, body: str) -> str:
@@ -194,25 +218,39 @@ def render_text(path: Path) -> str:
 
 
 def render_csv(path: Path) -> str:
-    raw = path.read_bytes()
-    for encoding in ("utf-8-sig", "gb18030"):
-        try:
-            text = raw.decode(encoding)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        raise ParseError("CSV 编码无法识别，请使用 UTF-8 或 GB18030")
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows:
-        return _page(path.stem, "<p class='label'>（空文件）</p>")
+    encoding = _detect_text_encoding(path)
+    previous_limit = csv.field_size_limit(_CSV_FIELD_SIZE_LIMIT)
     parts: list[str] = []
-    for index, row in enumerate(rows[:_MAX_ROWS]):
-        cells = "".join(
-            f"<{'th' if index == 0 else 'td'}>{html.escape(cell)}</{'th' if index == 0 else 'td'}>"
-            for cell in row
+    truncated = False
+    try:
+        # 流式读取：只缓存预览要用的前 _MAX_ROWS 行，行数再多也不会把整个文件
+        # 解码进内存（上传大小限制挡不住「行数极多」的 CSV）。
+        with path.open("r", encoding=encoding, newline="") as handle:
+            for index, row in enumerate(csv.reader(handle)):
+                if index >= _MAX_ROWS:
+                    truncated = True
+                    break
+                tag = "th" if index == 0 else "td"
+                cells = "".join(
+                    f"<{tag}>{html.escape(_clip_field(cell))}</{tag}>"
+                    for cell in row[:_MAX_COLUMNS]
+                )
+                if len(row) > _MAX_COLUMNS:
+                    cells += (
+                        f"<td class='label'>（共 {len(row)} 列，"
+                        f"仅显示前 {_MAX_COLUMNS} 列）</td>"
+                    )
+                parts.append(f"<tr>{cells}</tr>")
+    except (csv.Error, UnicodeDecodeError, OSError) as exc:
+        raise ParseError("CSV 文件损坏或格式不受支持，无法预览") from exc
+    finally:
+        csv.field_size_limit(previous_limit)
+    if not parts:
+        return _page(path.stem, "<p class='label'>（空文件）</p>")
+    if truncated:
+        parts.append(
+            f"<tr><td class='label'>（仅显示前 {_MAX_ROWS} 行）</td></tr>"
         )
-        parts.append(f"<tr>{cells}</tr>")
     return _page(path.stem, f"<table>{''.join(parts)}</table>")
 
 

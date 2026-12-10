@@ -61,6 +61,28 @@
     --flow-core: 79 70 229;
     --flow-highlight: 255 255 255;
     --flow-glow: 79 70 229;
+
+    /*
+     * Material 3 动效令牌：曲线与时长成对取用，避免每个组件各写一套数字。
+     * emphasized 官方是多段曲线，单条贝塞尔用 (0.2, 0, 0, 1) 近似；
+     * 进入用 decelerate、退出用 accelerate，是 M3 的固定分工。
+     */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+    --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+    /* 弹簧只用于按压回弹，不要拿去做位移或淡入。 */
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    --dur-short-2: 100ms;
+    --dur-short-3: 150ms;
+    --dur-short-4: 200ms;
+    --dur-medium-2: 300ms;
+    --dur-medium-4: 400ms;
+    --dur-long-1: 450ms;
+    --dur-long-2: 500ms;
+    --dur-long-4: 600ms;
+    --dur-extra-long-4: 1000ms;
   }
 
   html[data-theme="dark"] {
@@ -133,11 +155,7 @@
         rgb(var(--accent) / 0.08),
         transparent 38rem
       ),
-      radial-gradient(
-        circle at 12% 18%,
-        rgb(var(--jade) / 0.05),
-        transparent 28rem
-      ),
+      radial-gradient(circle at 12% 18%, rgb(var(--jade) / 0.05), transparent 28rem),
       linear-gradient(rgb(var(--ink-line) / 0.32) 1px, transparent 1px),
       linear-gradient(90deg, rgb(var(--ink-line) / 0.32) 1px, transparent 1px);
     background-size:
@@ -150,7 +168,7 @@
       0 0,
       -1px -1px,
       -1px -1px;
-    transition: background-color 200ms ease-out;
+    transition: background-color var(--dur-short-4) var(--ease-standard);
   }
 
   p {
@@ -302,7 +320,7 @@
     opacity: 0;
     content: "";
     pointer-events: none;
-    transition: opacity 150ms ease-out;
+    transition: opacity var(--dur-short-3) var(--ease-standard);
   }
 
   .btn:hover::after,
@@ -325,7 +343,7 @@
   }
 
   .surface {
-    @apply rounded-2xl border border-ink-line/85 bg-paper-card/85 shadow-card backdrop-blur-md;
+    @apply rounded-2xl border border-ink-line/85 bg-paper-card/95 shadow-card;
   }
 
   .glass-panel {
@@ -333,7 +351,7 @@
   }
 
   .glass-card {
-    @apply rounded-2xl border border-ink-line/80 bg-paper-card/80 shadow-card backdrop-blur-md transition duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-lift;
+    @apply rounded-2xl border border-ink-line/80 bg-paper-card/95 shadow-card transition duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-lift;
   }
 
   .lab-badge {
@@ -422,7 +440,7 @@
     border: 2px solid rgb(var(--paper-card));
     background-color: rgb(var(--accent));
     box-shadow: 0 1px 3px rgb(15 18 24 / 0.35);
-    transition: transform 150ms ease-out;
+    transition: transform var(--dur-short-3) var(--ease-standard);
   }
 
   .range-slider::-moz-range-thumb {
@@ -449,8 +467,8 @@
     border-color: rgb(var(--ink-mute) / 0.55);
     background-color: rgb(var(--paper-card));
     transition:
-      border-color 150ms ease-out,
-      background-color 150ms ease-out;
+      border-color var(--dur-short-3) var(--ease-standard),
+      background-color var(--dur-short-3) var(--ease-standard);
   }
 
   .checkbox::before {
@@ -460,7 +478,7 @@
     border-radius: 999px;
     background-color: #ffffff;
     transform: scale(0);
-    transition: transform 150ms ease-out;
+    transition: transform var(--dur-short-3) var(--ease-standard);
   }
 
   .checkbox:checked {
@@ -557,62 +575,62 @@
   }
 
   @keyframes input-flow {
-  to {
-    --flow-angle: 360deg;
+    to {
+      --flow-angle: 360deg;
+    }
   }
-}
 
-@keyframes search-border-reveal {
-  0% {
-    opacity: 0;
-    clip-path: inset(0 100% 0 0 round 12px);
+  @keyframes search-border-reveal {
+    0% {
+      opacity: 0;
+      clip-path: inset(0 100% 0 0 round 12px);
+    }
+    35% {
+      opacity: 0.9;
+    }
+    70% {
+      opacity: 0.55;
+      clip-path: inset(0 0 0 0 round 12px);
+    }
+    100% {
+      opacity: 0;
+      clip-path: inset(0 0 0 0 round 12px);
+    }
   }
-  35% {
-    opacity: 0.9;
-  }
-  70% {
-    opacity: 0.55;
-    clip-path: inset(0 0 0 0 round 12px);
-  }
-  100% {
-    opacity: 0;
-    clip-path: inset(0 0 0 0 round 12px);
-  }
-}
 
-@keyframes search-reveal {
-  from {
-    opacity: 0;
-    filter: blur(14px);
-    transform: translateX(-20px);
+  @keyframes search-reveal {
+    from {
+      opacity: 0;
+      filter: blur(14px);
+      transform: translateX(-20px);
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateX(0);
+    }
   }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateX(0);
-  }
-}
 
-/* 关闭搜索：从第一帧开始连续模糊并从右向左收拢，约 0.46s 完成。 */
-.search-collapse {
-  pointer-events: none;
-  animation: search-collapse 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
-}
+  /* 关闭搜索：从第一帧开始连续模糊并从右向左收拢，约 0.46s 完成。 */
+  .search-collapse {
+    pointer-events: none;
+    animation: search-collapse 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
 
-@keyframes search-collapse {
-  from {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateX(0) scaleX(1);
-    clip-path: inset(0 0 0 0 round 12px);
+  @keyframes search-collapse {
+    from {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateX(0) scaleX(1);
+      clip-path: inset(0 0 0 0 round 12px);
+    }
+    to {
+      opacity: 0;
+      filter: blur(8px);
+      transform: translateX(-16px) scaleX(0.96);
+      clip-path: inset(0 100% 0 0 round 12px);
+    }
   }
-  to {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translateX(-16px) scaleX(0.96);
-    clip-path: inset(0 100% 0 0 round 12px);
-  }
-}
 }
 
 .app-shell {
@@ -621,8 +639,7 @@
 
 .app-rail {
   color: rgb(var(--ink));
-  background-color: rgb(var(--paper-card) / 0.72);
-  backdrop-filter: blur(20px) saturate(1.15);
+  background-color: rgb(var(--paper-card) / 0.95);
 }
 
 /* 侧边栏里的 data-tip 浮层：两个主题下都保持深色气泡，和正文的浅色背景区分开。 */
@@ -751,9 +768,9 @@
 
 .collection-card {
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--dur-medium-2) var(--ease-emphasized),
+    border-color var(--dur-medium-2) var(--ease-standard),
+    box-shadow var(--dur-medium-2) var(--ease-standard);
 }
 
 /* 资料集网格固定为 3 行高度，超出后内部滚动；滚到底后由浏览器原生滚动链继续滚页面。 */
@@ -786,7 +803,7 @@
   background-color: rgb(var(--accent));
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--dur-medium-2) var(--ease-emphasized);
 }
 
 .collection-card:hover {
@@ -822,7 +839,7 @@
 }
 
 .elastic-press {
-  animation: elastic-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: elastic-pop var(--dur-medium-4) var(--ease-spring);
   will-change: transform;
 }
 
@@ -846,8 +863,8 @@
     0 1px 2px rgb(var(--ink) / 0.03),
     0 22px 48px -34px rgb(var(--ink) / 0.55);
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+    border-color var(--dur-short-4) var(--ease-standard),
+    box-shadow var(--dur-short-4) var(--ease-standard);
 }
 
 .question-composer:focus-within {
@@ -933,24 +950,68 @@
   initial-value: 0;
 }
 
-::view-transition-old(root) {
+/*
+ * root 的过渡动画按场景分流：视图过渡是全局的，不加作用域会让「切主题」
+ * 和「进出路由」互相套用对方的动画。js 在 startViewTransition 期间给
+ * <html> 打 data-vt，过渡结束即移除。
+ */
+html[data-vt="theme"]::view-transition-old(root) {
   z-index: 1;
   animation: none;
   opacity: 1;
 }
 
-::view-transition-new(root) {
+html[data-vt="theme"]::view-transition-new(root) {
   z-index: 2;
   mask-image: radial-gradient(
     circle at var(--theme-circle-x, 50%) var(--theme-circle-y, 50%),
     #000 calc(var(--theme-reveal) * var(--theme-circle-radius, 150vmax)),
-    transparent calc(
-      var(--theme-reveal) * var(--theme-circle-radius, 150vmax) + 64px
-    )
+    transparent calc(var(--theme-reveal) * var(--theme-circle-radius, 150vmax) + 64px)
   );
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
   animation: theme-circle-reveal 760ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/*
+ * 路由切换：旧页面按 emphasized-accelerate 退出、新页面按 emphasized-decelerate
+ * 进入；被标记的容器（资料集卡片 → 详情顶栏）由浏览器插值边界与圆角，
+ * 形成 Material 3 的容器转换。
+ */
+html[data-vt="route"]::view-transition-old(root) {
+  animation: vt-route-out var(--dur-short-4) var(--ease-emphasized-accelerate) both;
+}
+
+html[data-vt="route"]::view-transition-new(root) {
+  animation: vt-route-in var(--dur-medium-2) var(--ease-emphasized-decelerate) both;
+}
+
+html[data-vt="route"]::view-transition-group(collection-hero) {
+  animation-duration: var(--dur-long-2);
+  animation-timing-function: var(--ease-emphasized);
+}
+
+html[data-vt="route"]::view-transition-old(collection-hero),
+html[data-vt="route"]::view-transition-new(collection-hero) {
+  animation-duration: var(--dur-short-4);
+  animation-timing-function: var(--ease-standard);
+}
+
+/* 只有视图过渡期间才给元素命名，避免主题切换时也被当成容器快照。 */
+html[data-vt="route"] .collection-hero {
+  view-transition-name: collection-hero;
+}
+
+@keyframes vt-route-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-route-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes theme-circle-reveal {
@@ -975,7 +1036,6 @@
   overscroll-behavior-y: contain;
 }
 
-
 .file-list::-webkit-scrollbar {
   width: 6px;
 }
@@ -993,141 +1053,60 @@
   background: rgb(var(--ink-mute) / 0.6);
 }
 
-/* 小鱼吐泡泡加载动画：鱼身轻摆、鱼尾摆动，气泡错峰上浮。 */
-.fish-loader {
-  color: rgb(var(--accent));
-}
-
-.fish-loader .bubble {
-  fill: rgb(var(--accent));
-  opacity: 0;
-  transform-box: fill-box;
+/* 神经脉冲波形加载指示器 + 进度条流光动画。 */
+.lab-wave__bar {
+  width: 2.5px;
+  height: 10px;
+  border-radius: 999px;
+  background-color: currentColor;
   transform-origin: center;
-  animation: fish-bubble-rise 2.4s ease-out infinite;
+  animation: lab-wave-pulse 1.05s ease-in-out infinite;
 }
 
-.fish-loader .b2 {
-  animation-delay: 0.8s;
+.lab-wave__bar:nth-child(2) {
+  animation-delay: 0.16s;
 }
 
-.fish-loader .b3 {
-  animation-delay: 1.6s;
+.lab-wave__bar:nth-child(3) {
+  animation-delay: 0.32s;
 }
 
-.fish-loader .fish-body {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: fish-sway 1.8s ease-in-out infinite;
+.lab-wave__bar:nth-child(4) {
+  animation-delay: 0.48s;
 }
 
-.fish-loader .fish-tail {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: fish-tail-wag 0.9s ease-in-out infinite;
+@keyframes lab-wave-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+    opacity: 0.45;
+  }
+
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
 }
 
-@keyframes fish-bubble-rise {
+.progress-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.38) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: progress-shimmer-sweep 1.6s ease-in-out infinite;
+}
+
+@keyframes progress-shimmer-sweep {
   0% {
-    opacity: 0;
-    transform: translate(2px, 3px) scale(0.5);
-  }
-
-  25% {
-    opacity: 0.85;
+    transform: translateX(-100%);
   }
 
   100% {
-    opacity: 0;
-    transform: translate(-2px, -7px) scale(1.2);
+    transform: translateX(100%);
   }
-}
-
-@keyframes fish-sway {
-  0%,
-  100% {
-    transform: rotate(0deg) translateY(0);
-  }
-
-  50% {
-    transform: rotate(-5deg) translateY(-1px);
-  }
-}
-
-@keyframes fish-tail-wag {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
-  50% {
-    transform: rotate(9deg);
-  }
-}
-
-@keyframes progress-runner-step-a {
-  from {
-    transform: rotate(26deg);
-  }
-  to {
-    transform: rotate(-20deg);
-  }
-}
-
-@keyframes progress-runner-step-b {
-  from {
-    transform: rotate(-20deg);
-  }
-  to {
-    transform: rotate(26deg);
-  }
-}
-
-@keyframes progress-runner-arm {
-  0%,
-  100% {
-    transform: rotate(-6deg);
-  }
-  50% {
-    transform: rotate(8deg);
-  }
-}
-
-@keyframes progress-runner-bob {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-0.7px);
-  }
-}
-
-.progress-runner-body {
-  animation: progress-runner-bob 0.42s ease-in-out infinite alternate;
-}
-
-.progress-runner-leg,
-.progress-runner-arm {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  animation-duration: 0.34s;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-.progress-runner-leg-a {
-  animation-name: progress-runner-step-a;
-}
-
-.progress-runner-leg-b {
-  animation-name: progress-runner-step-b;
-}
-
-.progress-runner-arm {
-  transform-origin: 0 50%;
-  animation-name: progress-runner-arm;
-  animation-duration: 0.84s;
-  animation-direction: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1153,14 +1132,9 @@
     );
   }
 
-  .fish-loader .fish-body,
-  .fish-loader .fish-tail {
+  .lab-wave__bar,
+  .progress-shimmer {
     animation: none;
-  }
-
-  .fish-loader .bubble {
-    animation: none;
-    opacity: 0.4;
   }
 
   *,
@@ -1171,4 +1145,3 @@
     transition-duration: 0.01ms !important;
   }
 }
-

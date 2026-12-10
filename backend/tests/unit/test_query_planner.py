@@ -9,6 +9,7 @@ from app.services.query_planner import (
     history_for_question,
     looks_compound,
     looks_followup,
+    looks_simple_fact,
     parse_queries,
     plan_queries,
     split_long_query,
@@ -80,6 +81,34 @@ def test_looks_followup_detects_pronouns() -> None:
 def test_looks_followup_skips_long_self_contained_question() -> None:
     question = "这个项目在进度、成本、质量和人员方面存在哪些主要风险以及分别有哪些应对措施？"
     assert not looks_followup(question)
+
+
+def test_looks_simple_fact_only_accepts_short_plain_questions() -> None:
+    assert looks_simple_fact("项目正式上线日期是什么时候？")
+    assert looks_simple_fact("七步全景里第 5 步用什么模型？")
+    # 含复合标记或指代承接词的问题仍走改写，避免漏掉子问题。
+    assert not looks_simple_fact("上线日期以及总预算分别是多少？")
+    assert not looks_simple_fact("它后来怎么样了？")
+    # 超过 40 字的长问题不判为简单事实题。
+    assert not looks_simple_fact("请结合资料说明" + "甲" * 40 + "的结论")
+    assert not looks_simple_fact("")
+
+
+def test_plan_queries_skips_model_for_simple_fact_question(monkeypatch) -> None:
+    def _boom(*_args, **_kwargs):
+        raise AssertionError("简单事实问题不应调用改写模型")
+
+    monkeypatch.setattr("app.services.query_planner.model_provider.chat_completion", _boom)
+    config = SimpleNamespace(
+        id=UUID("00000000-0000-0000-0000-0000000000c3"),
+        api_key_ciphertext="",
+        key_version=1,
+        chat_model="deepseek-flash",
+    )
+
+    assert plan_queries("项目正式上线日期是什么时候？", [], config) == [
+        "项目正式上线日期是什么时候？"
+    ]
 
 
 def test_history_for_question_drops_previous_topic_for_standalone_question() -> None:

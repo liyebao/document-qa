@@ -107,10 +107,17 @@ class Settings(BaseSettings):
     full_scan_max_chars: int = 24000
     agent_max_tool_rounds: int = 3
     agent_max_tool_calls: int = 6
+    # 简单事实问题的检索上限：一次检索能答就够，多轮只是白等模型。
+    agent_simple_max_tool_rounds: int = 1
+    agent_simple_max_tool_calls: int = 2
 
     chunk_target_tokens: int = 800
     chunk_min_tokens: int = 600
     chunk_overlap_tokens: int = 80
+    # 「标题变化就切块」的门槛：缓冲区攒到这个 token 数才允许在小节边界断开。
+    # 太大（600/800）会把短小节并进上一节，引用只能定位到粗粒度章节；
+    # 太小（0）会把每个小标题切成碎块，检索上下文不足。120 需由评测集复核。
+    chunk_heading_split_tokens: int = 120
 
     # 不超过这个字数的问题（「七步」「7部」）不做多路改写，只按原样检索。
     # 4 是经验值：评测集跑起来之后应当按「短查询召回率 vs 改写误召回」重新标定。

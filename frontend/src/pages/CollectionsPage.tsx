@@ -1,7 +1,7 @@
 /** 资料库列表页：筛选、搜索、排序与卡片网格。 */
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Folder,
@@ -19,6 +19,7 @@ import { notifyConversationsChanged } from "../app/recent";
 import { selectionForVisible } from "../lib/collectionSelection";
 import { formatDate, formatDateTime } from "../lib/dateTime";
 import { showToast, showUndoToast } from "../lib/toast";
+import { isPlainLeftClick, startContainerTransition } from "../lib/viewTransition";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 
@@ -63,6 +64,7 @@ function saveCreateDraft(value: string): void {
 }
 
 export function CollectionsPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<CollectionSummary[]>([]);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -363,11 +365,7 @@ export function CollectionsPage() {
         aria-label="资料库统计"
       >
         <span className="lab-badge gap-2 px-2 py-1">
-          <Folder
-            strokeWidth={1.7}
-            aria-hidden="true"
-            className="h-3 w-3 text-accent"
-          />
+          <Folder strokeWidth={1.7} aria-hidden="true" className="h-3 w-3 text-accent" />
           <span className="font-sans text-ink-mute">资料库</span>
           <span className="font-mono font-semibold tabular-nums text-ink">
             {items.length}
@@ -681,11 +679,7 @@ export function CollectionsPage() {
                         title="移到回收站"
                         className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-lg text-ink-mute transition hover:bg-vermilion-wash hover:text-vermilion"
                       >
-                        <Trash
-                          strokeWidth={1.7}
-                          aria-hidden="true"
-                          className="h-3 w-3"
-                        />
+                        <Trash strokeWidth={1.7} aria-hidden="true" className="h-3 w-3" />
                       </button>
                     </div>
                   )}
@@ -706,6 +700,19 @@ export function CollectionsPage() {
                   to={`/collections/${item.id}`}
                   aria-label={`打开资料集 ${item.name}`}
                   className="absolute inset-0 z-0 rounded-2xl"
+                  onClick={(event) => {
+                    // 修饰键点击要保留浏览器「新标签页打开」的原生行为。
+                    if (!isPlainLeftClick(event.nativeEvent)) {
+                      return;
+                    }
+                    event.preventDefault();
+                    const card = event.currentTarget.closest("li");
+                    startContainerTransition({
+                      to: `/collections/${item.id}`,
+                      navigate,
+                      mark: () => card?.classList.add("collection-hero"),
+                    });
+                  }}
                 />
                 <div className="pointer-events-none relative z-[1] flex h-full flex-col">
                   {body}

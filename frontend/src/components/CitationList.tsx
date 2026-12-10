@@ -101,7 +101,10 @@ export function CitationList({ citations }: { citations: Citation[] }) {
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-accent/20 bg-accent/10 font-mono text-ui-xs font-semibold tabular-nums text-accent">
                       {citation.marker_index}
                     </span>
-                    <span className="shrink-0 font-mono text-ui-xs text-ink-mute">
+                    <span
+                      className="min-w-0 max-w-[58%] shrink truncate font-mono text-ui-xs text-ink-mute"
+                      title={citation.source_location}
+                    >
                       {citation.source_location}
                     </span>
                     <span className="min-w-0 line-clamp-1 text-ink-mute">

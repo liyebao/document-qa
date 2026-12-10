@@ -5,6 +5,10 @@ import re
 from app.models.chunk import Chunk
 
 _ARTICLE_IN_TEXT = re.compile(r"第\s*[〇零一二三四五六七八九十百千0-9]+\s*条")
+# 切片时为每个新小节插入的独立段落标记（见 chunking._make_chunk）。
+_SECTION_MARKER = re.compile(r"(?m)^【([^】\n]+)】")
+# 引用卡片最多列 3 个小节，再多反而看不清位置。
+_MAX_SECTIONS = 3
 
 
 def source_location(chunk: Chunk) -> str:
@@ -17,7 +21,7 @@ def source_location(chunk: Chunk) -> str:
     """
     parts = [
         part
-        for part in (_page_label(chunk), _article_span(chunk) or _section_label(chunk))
+        for part in (_page_label(chunk), _article_span(chunk) or _sections_label(chunk))
         if part
     ]
     if parts:
@@ -61,3 +65,24 @@ def _section_label(chunk: Chunk) -> str:
     if not chunk.heading_path:
         return ""
     return chunk.heading_path.split(" > ")[-1].strip()[:40]
+
+
+def _sections_label(chunk: Chunk) -> str:
+    """列出片段实际覆盖的全部小节，而不是只报第一段的标题。
+
+    跨标题合并的片段在正文里为每个新小节留了 ``【小节名】`` 标记，只取
+    ``heading_path`` 的最后一级会把「阶段资金表」与「其他说明」都标成
+    「计划与决策」，用户回原文核对时找错位置。取不到标记（老数据、正文自带
+    小节名而未插标记）时退回原来的单个小节标签。
+    """
+    text = getattr(chunk, "text", "") or ""
+    found: list[str] = []
+    for match in _SECTION_MARKER.finditer(text):
+        value = match.group(1).strip()[:40]
+        if value and value not in found:
+            found.append(value)
+    if not found:
+        return _section_label(chunk)
+    if len(found) <= _MAX_SECTIONS:
+        return "、".join(found)
+    return "、".join(found[:_MAX_SECTIONS]) + f" 等 {len(found)} 节"

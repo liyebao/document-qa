@@ -6,7 +6,12 @@ from types import SimpleNamespace
 from app.models.chunk import Chunk
 from app.models.collection import Collection
 from app.models.document import Document
-from app.services.agent import DocumentQAAgent, _code_variants, _contains_code
+from app.services.agent import (
+    DocumentQAAgent,
+    _code_variants,
+    _contains_code,
+    requested_codes,
+)
 from app.services.agent_tools import _expand_evidence
 from app.services.retrieval.diversity import mmr_select
 from app.services.retrieval.expansion import build_expansion_prompt, parse_terms
@@ -26,6 +31,20 @@ def test_code_variants_normalize_single_digit_booth_numbers() -> None:
     ]
     assert _contains_code("| D01 | 潮州三环 |", "D01")
     assert not _contains_code("| E16 | 东莞惠多多 |", "E1")
+
+
+def test_requested_codes_counts_distinct_objects() -> None:
+    """点名几个对象要能数清：补零统一成 A01，重复写法的只算一个。"""
+    assert requested_codes("A1、a5、b1、c1、D5") == [
+        "A01",
+        "A05",
+        "B01",
+        "C01",
+        "D05",
+    ]
+    assert requested_codes("A10 B10 c11") == ["A10", "B10", "C11"]
+    assert requested_codes("A01、A1、A01") == ["A01"]
+    assert requested_codes("项目有哪些风险？") == []
 
 
 def _settings(**overrides) -> SimpleNamespace:
@@ -271,10 +290,37 @@ def test_expand_evidence_stops_when_no_terms(monkeypatch) -> None:
         lambda: _settings(evidence_expansion_rounds=3),
     )
 
-    stats = _expand_evidence(agent, object(), "问题")
+    stats = _expand_evidence(agent, object(), "风险以及应对措施分别是什么？")
 
     assert stats == {"expansion_rounds": 1, "expansion_queries": 1}
     assert agent.selections == 1
+
+
+def test_expand_evidence_skips_simple_fact_question(monkeypatch) -> None:
+    """简单事实问题不做证据扩展，省一次模型调用。"""
+
+    class FakeAgent:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.expansion_queries = 0
+
+        def expand_from_evidence(self, _config, _question, *, max_terms: int):
+            self.calls += 1
+            return ["术语"]
+
+        def select_evidence(self) -> None:
+            raise AssertionError("简单事实问题不应触发证据扩展")
+
+    agent = FakeAgent()
+    monkeypatch.setattr(
+        "app.services.agent_tools.get_settings",
+        lambda: _settings(evidence_expansion_rounds=3),
+    )
+
+    stats = _expand_evidence(agent, object(), "项目正式上线日期是什么时候？")
+
+    assert stats == {"expansion_rounds": 0, "expansion_queries": 0}
+    assert agent.calls == 0
 
 
 # ---------------------------------------------------------------- MMR 多样性

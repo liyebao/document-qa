@@ -7,11 +7,7 @@ import type { SearchItem, SearchKind } from "../api/search";
  * 组件文件只导出组件，才能让 react-refresh 的快速刷新保持有效。
  */
 
-const KIND_ORDER: readonly SearchKind[] = [
-  "conversation",
-  "document",
-  "collection",
-];
+const KIND_ORDER: readonly SearchKind[] = ["conversation", "document", "collection"];
 
 const KIND_LABELS: Record<SearchKind, string> = {
   conversation: "对话",

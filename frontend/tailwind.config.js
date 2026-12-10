@@ -155,6 +155,21 @@ export default {
       },
       transitionTimingFunction: {
         out: "cubic-bezier(0.22, 1, 0.36, 1)",
+        standard: "var(--ease-standard)",
+        emphasized: "var(--ease-emphasized)",
+        "emphasized-in": "var(--ease-emphasized-decelerate)",
+        "emphasized-out": "var(--ease-emphasized-accelerate)",
+      },
+      /**
+       * 时长按 Material 3 的 short / medium / long 刻度映射到 CSS 变量，
+       * 这样 `duration-200` 这类既有类名自动跟着令牌走，不用改组件。
+       */
+      transitionDuration: {
+        150: "var(--dur-short-3)",
+        200: "var(--dur-short-4)",
+        300: "var(--dur-medium-2)",
+        400: "var(--dur-medium-4)",
+        500: "var(--dur-long-2)",
       },
     },
   },
