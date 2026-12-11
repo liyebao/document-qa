@@ -172,6 +172,48 @@ def expand_queries(question: str, limit: int = 1) -> list[str]:
     return expanded
 
 
+# 只给编号、没提具体问题的问法。用户想看的就是该条原文，不是「第一个……」。
+_REFERENCE_ONLY_PATTERN = re.compile(
+    r"^[\s第0-9０-９一二三四五六七八九十百千零〇两条款项章节篇件个目和与及"
+    r"、，。；：,.;:（）()【】\[\]「」《》]+$"
+)
+
+
+def is_reference_only(question: str) -> bool:
+    """问题里只有条款/章节编号，没有其他要求（如「第一条」「第13条」）。"""
+    stripped = question.strip()
+    return bool(stripped) and bool(_REFERENCE_ONLY_PATTERN.match(stripped))
+
+
+def reference_only_hint(question: str) -> str:
+    """只给编号的问题补一句明确指令。
+
+    这类问题字面上很短，检索容易命中「第一个动作」之类无关内容，
+    模型也会把「第X条」误读成「第X个」，所以要显式说明要做什么。
+    """
+    if not is_reference_only(question):
+        return ""
+    references = understand(question).references
+    labels = "、".join(f"「{item.label}」" for item in references)
+    if not labels:
+        return ""
+    if len(references) > 1:
+        return (
+            f"用户点名的条款编号有 {len(references)} 个：{labels}，没有其他要求。"
+            "请逐个编号分别回答，每个编号按文件列出原文要点，不要只答其中一个。"
+            "同一条号出现在多份文件里就分节写；每个结论后标注 [编号] 引用；"
+            "不要把「第X条」理解成「第X个」，"
+            "也不要反问用户想问什么；资料里没有该条号的文件不要列出，"
+            "也不要把别的编号（如「第（十四）项」）说成该条。"
+        )
+    return (
+        f"用户只给出了条款编号 {labels}，没有其他要求："
+        "请直接按文件分别列出该编号条款的原文要点；同一条号出现在多份文件里就分节写。"
+        "不要把「第X条」理解成「第X个」，也不要反问用户想问什么；"
+        "资料里没有该条号的文件不要列出，也不要把别的编号（如「第（十四）项」）说成该条。"
+    )
+
+
 def alignment_hint(question: str) -> str:
     """把问题里的编号写法对齐到原文，给模型一条换算说明。
 

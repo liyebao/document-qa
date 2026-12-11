@@ -16,6 +16,19 @@ describe("markdown tidy", () => {
     );
   });
 
+  it("keeps emphasis that closes right before Chinese text", () => {
+    // CommonMark 允许闭合符紧邻汉字，这种写法能正常渲染，不能当成噪音删掉。
+    expect(tidyMarkdown("**第一条**规定了立法目的")).toBe("**第一条**规定了立法目的");
+  });
+
+  it("keeps emphasis inside a Chinese sentence", () => {
+    expect(tidyMarkdown("根据**第一条**的规定")).toBe("根据**第一条**的规定");
+  });
+
+  it("drops emphasis that opens after a space", () => {
+    expect(tidyMarkdown("** 第一条**规定")).toBe(" 第一条规定");
+  });
+
   it("keeps emphasis followed by whitespace", () => {
     expect(tidyMarkdown("**磁盘** 30GB 起步")).toBe("**磁盘** 30GB 起步");
   });

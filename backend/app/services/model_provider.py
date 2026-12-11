@@ -794,6 +794,11 @@ def _chat_payload(
     # Qwen3.7/3.8 默认高强度思考；RAG 短回答关闭思考，避免 1200 token 预算被思维链吃光。
     if spec.key == "dashscope" and model.startswith(("qwen3.8", "qwen3.7")):
         payload["reasoning_effort"] = "none"
+    # 本地 qwen3 系列同样默认深思，且思考写进 reasoning 字段、不计入正文；
+    # 长上下文问答时思维链会吃满 max_tokens，返回 200 但 content 为空。
+    # Ollama 的 /v1 兼容端点认 reasoning_effort=none，用它关掉思考。
+    if spec.key == "ollama" and model.lower().startswith("qwen3"):
+        payload["reasoning_effort"] = "none"
     return payload
 
 

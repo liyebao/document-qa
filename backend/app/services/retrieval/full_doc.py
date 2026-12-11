@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models.chunk import Chunk
 from app.models.collection import Collection
 from app.models.document import DOCUMENT_STATUS_READY, Document
+from app.services import query_intent
 
 # 只补命中过的文档，且限制总量，避免把整座资料库都塞进提示词。
 MAX_FULL_SCAN_CHUNKS = 60
@@ -26,9 +27,15 @@ _FULL_SCAN_PATTERN = re.compile(
     r"全部|所有|有哪些|最后一条|第一条|最高.{0,8}条|最低.{0,8}条|共.{0,4}页|多少页"
 )
 
+# 只给编号不问事的短问题（「第一条」「第13条」「第一条、第二条」）是查原文，
+# 不是要数一共有多少条。这类问题一旦走全文补齐，整份资料都会塞进提示词，
+# 小模型容易答偏成别的内容，真正要的那一条反而被淹没。
+
 
 def needs_full_document(question: str) -> bool:
     """问题是否要求全量/计数结论，而不是单条事实。"""
+    if query_intent.is_reference_only(question):
+        return False
     return bool(_FULL_SCAN_PATTERN.search(question))
 
 

@@ -236,6 +236,19 @@ def test_ollama_chat_payload_reserves_thinking_budget() -> None:
     assert payload["max_tokens"] == 200 + _OLLAMA_THINKING_HEADROOM
 
 
+def test_ollama_qwen3_chat_payload_disables_thinking() -> None:
+    # 思考 token 会吃满回答预算，Ollama 返回 200 但正文为空；用 reasoning_effort 关掉。
+    spec = get_provider_spec("ollama")
+    payload = _chat_payload(spec, "qwen3.5:4b", [{"role": "user", "content": "hi"}], 0.0, 200)
+    assert payload["reasoning_effort"] == "none"
+
+
+def test_ollama_other_chat_payload_keeps_thinking_enabled() -> None:
+    spec = get_provider_spec("ollama")
+    payload = _chat_payload(spec, "llama3.1:8b", [{"role": "user", "content": "hi"}], 0.0, 200)
+    assert "reasoning_effort" not in payload
+
+
 def test_openai_chat_payload_keeps_requested_budget() -> None:
     spec = get_provider_spec("openai")
     payload = _chat_payload(spec, "gpt-4o-mini", [{"role": "user", "content": "hi"}], 0.0, 200)

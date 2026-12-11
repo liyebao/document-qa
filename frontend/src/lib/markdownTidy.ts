@@ -1,27 +1,55 @@
 /**
  * 中文 Markdown 的常见"伪语法"修正。
  *
- * CommonMark 对强调符有边界要求：`**加粗**` 的闭合标记右侧必须是空白或标点。
- * 中文习惯写成 `**结论：**后面直接接正文`，闭合符右边是汉字，解析器不认，
- * 结果就是页面上真的显示两个星号。这里把这类不成立的标记直接去掉，保留文字；
- * 同时给缺空格的标题和列表补一个空格，让它们恢复成结构。
+ * CommonMark 对强调符有边界要求：闭合标记左右两侧的字符类型决定它能不能闭合。
+ * 中文习惯写成 `**结论：**后面直接接正文`，闭合符前面是标点、后面是汉字，
+ * 解析器不认，结果就是页面上真的显示两个星号。这里把这类不成立的标记直接去掉，
+ * 保留文字；同时给缺空格的标题和列表补一个空格，让它们恢复成结构。
  */
 
 const EMPHASIS = /\*\*([^*\n]+?)\*\*/g;
 
-// 允许出现在强调符两侧的字符：空白、行首尾、括号、中文与英文标点。
-const LEFT_OK = /[\s（(【「《：:，,。；;、]/;
-const RIGHT_OK = /[\s）)】」》：:，,。；;、！？!?]/;
+const WHITESPACE = /\s/;
+// CommonMark 说的「标点」是 Unicode P 类字符，中文的：。，、；！？（）都算。
+const PUNCTUATION = /\p{P}/u;
+
+function isSpace(char: string): boolean {
+  return char === "" || WHITESPACE.test(char);
+}
+
+function isPunctuation(char: string): boolean {
+  return char !== "" && PUNCTUATION.test(char);
+}
+
+/**
+ * 判断一对 `**` 能否真的渲染成加粗。
+ *
+ * 实测 CommonMark（micromark）的行为：
+ * - `**第一条**规定了` 能渲染 —— 闭合符紧邻汉字是允许的；
+ * - `**在干什么：**给后面` 不能渲染 —— 闭合符前面是标点、后面是汉字；
+ * - `中文**重点**内容` 能渲染 —— `**` 允许词内强调。
+ *
+ * 所以只需要检查紧贴标记的那两个字符：一侧是标点时才要求另一侧是空白或标点。
+ */
+function canEmphasize(openPrev: string, inner: string, closeNext: string): boolean {
+  const openNext = inner[0] ?? "";
+  const closePrev = inner[inner.length - 1] ?? "";
+  const openOk =
+    !isSpace(openNext) &&
+    (!isPunctuation(openNext) || isSpace(openPrev) || isPunctuation(openPrev));
+  const closeOk =
+    !isSpace(closePrev) &&
+    (!isPunctuation(closePrev) || isSpace(closeNext) || isPunctuation(closeNext));
+  return openOk && closeOk;
+}
 
 function tidyEmphasis(text: string): string {
   return text.replace(EMPHASIS, (match, inner: string, offset: number, whole: string) => {
     const before = offset === 0 ? "" : whole[offset - 1];
     const afterIndex = offset + match.length;
     const after = afterIndex >= whole.length ? "" : whole[afterIndex];
-    const leftOk = before === "" || LEFT_OK.test(before);
-    const rightOk = after === "" || RIGHT_OK.test(after);
     // 渲染不出来的标记只是噪音，去掉它反而更接近作者想表达的排版。
-    return leftOk && rightOk ? match : inner;
+    return canEmphasize(before, inner, after) ? match : inner;
   });
 }
 

@@ -610,6 +610,8 @@ def stream_answer(
                     document_ids=[agent.evidence[0].document.id]
                 )
             agent.fill_missing_references(question)
+            if query_intent.is_reference_only(question):
+                agent.keep_only_reference_evidence()
             agent.ensure_type_coverage(question)
             if query_intent.is_summary_question(
                 question
@@ -661,7 +663,9 @@ def stream_answer(
                 state = "有对应资料" if coverage[index] else "没有对应资料，请说明无法确认"
                 coverage_lines.append(f"- 问题{index + 1}：{item}（{state}）")
             sub_question_note = "\n".join(coverage_lines)
-        item_hint = query_intent.alignment_hint(question)
+        item_hint = query_intent.alignment_hint(question) + query_intent.reference_only_hint(
+            question
+        )
 
         catalog = _document_catalog(db, collection, scope_ids)
         messages = [
@@ -850,6 +854,8 @@ def answer_question(
                 document_ids=[agent.evidence[0].document.id]
             )
         agent.fill_missing_references(question)
+        if query_intent.is_reference_only(question):
+            agent.keep_only_reference_evidence()
         agent.ensure_type_coverage(question)
         if query_intent.is_summary_question(
             question
@@ -895,7 +901,9 @@ def answer_question(
                 state = "有对应资料" if coverage[index] else "没有对应资料，请说明无法确认"
                 coverage_lines.append(f"- 问题{index + 1}：{item}（{state}）")
             sub_question_note = "\n".join(coverage_lines)
-        item_hint = query_intent.alignment_hint(question)
+        item_hint = query_intent.alignment_hint(question) + query_intent.reference_only_hint(
+            question
+        )
         catalog = _document_catalog(db, collection, scope_ids)
         answer_start = time.perf_counter()
         answer = _chat(

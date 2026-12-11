@@ -95,6 +95,8 @@ class EvidenceItem:
     also_in: set[str] = field(default_factory=set)
     # 分页把条文切成两段时，标记本条紧接哪一处依据；否则后段没有条号，模型认不出归属。
     continues: int | None = None
+    # 是否由「按编号补原文」补进来的。只给编号的问题只保留这部分，其余召回片段容易带偏。
+    from_reference: bool = False
 
 
 @dataclass
@@ -1177,6 +1179,21 @@ class DocumentQAAgent:
         self.reference_chunks += added
         return added
 
+    def keep_only_reference_evidence(self) -> int:
+        """只给编号的问题只保留按编号补回的原文。
+
+        普通召回会把「第一个动作」这类字面相近的片段排在前面，小模型据此把
+        「第一条」答成「第X个」，还会给没有该条号的文件硬编一个编号。这里丢掉
+        非编号补证的片段，上下文只剩条文本身。没补到任何原文时保持原样。
+        """
+        kept = [item for item in self.evidence if item.from_reference]
+        if not kept:
+            return 0
+        self.evidence = kept
+        for index, item in enumerate(self.evidence, start=1):
+            item.index = index
+        return len(self.evidence)
+
     def _reference_seeds(
         self, references: list[reference_fill.Reference], *, force: bool = False
     ) -> tuple[dict[uuid.UUID, set[str]], list[tuple[Chunk, set[int], int]]]:
@@ -1188,6 +1205,8 @@ class DocumentQAAgent:
             present = reference_fill.references_in(text, references)
             if not present:
                 continue
+            # 这段本来就含有该编号的原文，收窄证据时要留下它。
+            item.from_reference = True
             covered.setdefault(item.document.id, set()).update(present)
             if force or reference_fill.needs_continuation(text):
                 seeds.append(
@@ -1222,6 +1241,7 @@ class DocumentQAAgent:
                 rrf_score=0.0,
                 query_indices=set(query_indices),
                 continues=continues,
+                from_reference=True,
             )
         )
 
