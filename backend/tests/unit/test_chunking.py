@@ -48,6 +48,21 @@ def test_chunk_blocks_ignore_empty_blocks() -> None:
     assert "有效内容" in chunks[0].text
 
 
+def test_finished_pages_and_slides_have_precise_citation_locations():
+    blocks = [TextBlock("移交资料。", page=1), TextBlock("编号为ZX-804。", page=2)]
+    chunks = chunk_blocks(blocks)
+    assert [(c.page_start, c.page_end) for c in chunks] == [(1, 1), (2, 2)]
+    slides = [TextBlock("内容", page=i, heading_path="培训") for i in (1, 2)]
+    assert len(chunk_blocks(slides, heading_split_tokens=0)) == 2
+
+
+def test_unfinished_sentence_keeps_both_pages_in_search_text():
+    blocks = [TextBlock("编号为", page=1), TextBlock("ZX-804。", page=2)]
+    chunk, = chunk_blocks(blocks, document_title="归档.pdf")
+    assert (chunk.page_start, chunk.page_end) == (1, 2)
+    assert "【位置】第 1–2 页" in chunk.search_text
+
+
 def test_merged_chunk_keeps_section_headings() -> None:
     """两个小节被合并进同一块时，小节标题必须留在正文里。"""
     from app.services.parsers.base import TextBlock

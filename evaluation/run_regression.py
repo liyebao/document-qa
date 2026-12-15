@@ -50,33 +50,41 @@ def main() -> int:
     parser.add_argument("--filter", default="", help="只跑问题包含该关键字")
     args = parser.parse_args()
 
-    collections = {
-        item["name"]: item["id"]
-        for item in httpx.get(f"{args.base_url}/api/collections", timeout=30).json()
-    }
     cases = [case for case in load_cases() if args.filter in case["question"]]
-    failed = 0
+    if not cases:
+        print("没有匹配的回归题，未执行测试")
+        return 2
+    response = httpx.get(f"{args.base_url}/api/collections", timeout=30)
+    response.raise_for_status()
+    collections = {item["name"]: item["id"] for item in response.json()}
+    failed = skipped = 0
     conversations: dict[str, str] = {}
     for case in cases:
         collection_id = collections.get(case["collection"])
         if not collection_id:
+            skipped += 1
             print(f"SKIP  {case['question']}（资料集 {case['collection']} 不存在）")
             continue
-        conversation_id = conversations.get(collection_id)
-        if not conversation_id:
-            conversation_id = httpx.post(
-                f"{args.base_url}/api/collections/{collection_id}/conversations",
-                json={},
-                timeout=30,
-            ).json()["id"]
-            conversations[collection_id] = conversation_id
         try:
+            if collection_id not in conversations:
+                response = httpx.post(
+                    f"{args.base_url}/api/collections/{collection_id}/conversations",
+                    json={},
+                    timeout=30,
+                )
+                response.raise_for_status()
+                conversations[collection_id] = response.json()["id"]
+            conversation_id = conversations[collection_id]
             response = httpx.post(
                 f"{args.base_url}/api/conversations/{conversation_id}/messages",
                 json={"content": case["question"]},
                 timeout=300,
             )
-            answer = response.json()["assistant_message"]["content"]
+            response.raise_for_status()
+            message = response.json()["assistant_message"]
+            answer = message["content"]
+            if message.get("status") == "failed" or not answer.strip():
+                raise ValueError("回答失败或为空")
         except Exception as error:  # noqa: BLE001
             print(f"ERROR {case['question']}：{error}")
             failed += 1
@@ -88,8 +96,10 @@ def main() -> int:
             print(f"      {answer[:160].replace(chr(10), ' ')}")
         else:
             print(f"PASS  {case['question']}")
-    print(f"\n共 {len(cases)} 条，失败 {failed} 条")
-    return 1 if failed else 0
+    print(f"\n执行 {len(cases) - skipped} 条，跳过 {skipped} 条，失败 {failed} 条")
+    if failed:
+        return 1
+    return 2 if skipped else 0
 
 
 if __name__ == "__main__":

@@ -664,7 +664,9 @@ def _post_json(spec: ProviderSpec, api_key: str, path: str, payload: dict) -> di
                 url, headers=headers, json=payload, timeout=settings.model_http_timeout
             )
         except httpx.TimeoutException as exc:
-            if not last_attempt:
+            # 读取超时时服务端可能仍在生成，重发会重复排队或计费。
+            generating = path == "/chat/completions" and isinstance(exc, httpx.ReadTimeout)
+            if not last_attempt and not generating:
                 _sleep_backoff(attempt)
                 continue
             raise AppError(
@@ -866,7 +868,7 @@ def chat_completion_stream(
             )
             response = client.send(request, stream=True)
         except httpx.TimeoutException as exc:
-            if not last_attempt:
+            if not last_attempt and not isinstance(exc, httpx.ReadTimeout):
                 _sleep_backoff(attempt)
                 continue
             raise AppError(

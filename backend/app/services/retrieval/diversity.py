@@ -40,6 +40,7 @@ def mmr_select(
     limit: int,
     lambda_: float = DEFAULT_MMR_LAMBDA,
     max_per_document: int = DEFAULT_MAX_PER_DOCUMENT,
+    leaders: tuple[uuid.UUID, ...] = (),
 ) -> list[tuple[uuid.UUID, float]]:
     """按 MMR 选出 limit 条候选，顺序即最终上下文顺序。
 
@@ -59,7 +60,18 @@ def mmr_select(
     selected: list[tuple[uuid.UUID, float]] = []
     selected_ids: set[uuid.UUID] = set()
     per_document: dict[uuid.UUID, int] = {}
-    remaining = list(candidates)
+    scores = dict(candidates)
+    for chunk_id in leaders:
+        if len(selected) >= limit:
+            break
+        if chunk_id not in scores or chunk_id in selected_ids:
+            continue
+        selected.append((chunk_id, scores[chunk_id]))
+        selected_ids.add(chunk_id)
+        document_id = document_ids.get(chunk_id)
+        if document_id is not None:
+            per_document[document_id] = per_document.get(document_id, 0) + 1
+    remaining = [item for item in candidates if item[0] not in selected_ids]
 
     while remaining and len(selected) < limit:
         best_index = -1

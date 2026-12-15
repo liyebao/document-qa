@@ -5,7 +5,7 @@
         --log logs\\backend.log ^
         --report evaluation\\reports\\<运行报告>.json
 
-日志中的检索轨迹包含检索查询词、chunk_id、document_id、文件名和 RRF 分数，
+日志中的检索轨迹包含查询序号、chunk_id、document_id、文件名和 RRF 分数，
 不包含资料正文与 API Key。脚本把报告里的 `expected_files`
 与 `expected_chunk_ids` 和轨迹中的 fused 排名对比，输出聚合指标。
 """
@@ -15,7 +15,10 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from metrics import summarize
+if __package__:
+    from .metrics import summarize
+else:
+    from metrics import summarize
 
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
 TRACE_MARKER = "retrieval_trace "
@@ -25,7 +28,7 @@ def load_traces(log_path: Path) -> dict[str, list[dict]]:
     traces: dict[str, list[dict]] = {}
     with log_path.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
-            marker_index = line.find(TRACE_MARKER)
+            marker_index = line.find(TRACE_MARKER + "{")
             if marker_index < 0:
                 continue
             try:
@@ -44,6 +47,8 @@ def ranked_values(traces: list[dict]) -> tuple[list[str], list[str]]:
     chunks: list[str] = []
     for trace in traces:
         for search in trace.get("searches", []):
+            if search.get("query_index", 0) < 0:
+                continue
             for item in search.get("fused", []):
                 chunk_id = item.get("chunk_id")
                 document_name = item.get("document_name")
@@ -59,16 +64,24 @@ def attach_retrieval(records: list[dict], traces: dict[str, list[dict]]) -> int:
     for record in records:
         conversation_id = record.get("conversation_id")
         conversation_traces = traces.get(conversation_id, []) if conversation_id else []
-        documents, chunks = ranked_values(conversation_traces)
-        record["retrieved_documents"] = documents
-        record["retrieved_chunk_ids"] = chunks
+        # 接口明确返回空排名表示确实未召回，只有缺失的排名才回退到日志。
+        has_ranking = record.get("ranking_available", bool(
+            record.get("retrieved_documents") or record.get("retrieved_chunk_ids")
+        ))
+        if not has_ranking:
+            documents, chunks = ranked_values(conversation_traces[-1:])
+            record["retrieved_documents"] = documents
+            record["retrieved_chunk_ids"] = chunks
+            record["ranking_available"] = bool(conversation_traces)
+            if conversation_traces:
+                record["ranking_source"] = "log"
         record["trace_count"] = len(conversation_traces)
         if conversation_traces:
             # 消融实验按策略分组统计，避免不同配置的记录混在一起平均。
             latest = conversation_traces[-1]
             record["retrieval_mode"] = latest.get("retrieval_mode", "")
             record["rerank_strategy"] = latest.get("rerank_strategy", "")
-        if not conversation_traces:
+        if not conversation_traces and not has_ranking:
             missing += 1
     return missing
 

@@ -403,3 +403,23 @@ def test_summary_question_keeps_candidates_when_judge_rejects_all(monkeypatch) -
     assert [
         item.chunk.id for item in agent.select_evidence(keep_if_rejected=True)
     ] == [chunk.id]
+
+
+def test_expansion_cannot_displace_both_original_budget_sources(monkeypatch):
+    collection = Collection(id=uuid.uuid4(), user_id=uuid.uuid4(), name="项目")
+    docs = [_document(collection.id, name) for name in ("一期.md", "二期.txt", "交接.docx")]
+    chunks = [_chunk(doc, 0) for doc in docs]
+    for chunk, vector in zip(chunks, [[1, 0], [1, 0], [0, 1]], strict=True):
+        chunk.embedding = vector
+    a, b, extra = [chunk.id for chunk in chunks]
+    rankings = {"一期": [a, b], "二期": [b, a], "扩展": [extra, a, b]}
+    entries = {c.id: (c, d) for c, d in zip(chunks, docs, strict=True)}
+    monkeypatch.setattr("app.services.agent.get_settings", lambda: _settings(
+        retrieval_mode="keyword", retrieval_top_k=2
+    ))
+    monkeypatch.setattr("app.services.agent._load_entries", lambda *args: entries)
+    agent = DocumentQAAgent(None, collection, None, None)
+    monkeypatch.setattr(agent, "_keyword_candidates", rankings.get)
+    for query, index in [("一期", 0), ("二期", 1), ("扩展", -1)]:
+        agent.search_documents(query, query_index=index)
+    assert [item.chunk.id for item in agent.select_evidence()] == [a, b]

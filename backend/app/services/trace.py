@@ -44,8 +44,7 @@ def log_retrieval_trace(
 ) -> None:
     """输出结构化检索轨迹，供离线分析召回与耗时。
 
-    不含资料正文与密钥；包含实际检索查询词（用户问题或其改写），
-    用于区分"召回变了"还是"生成变了"。
+    不记录问题和改写词，保留查询序号及候选排名供离线分析。
     """
     settings = get_settings()
     payload = {
@@ -85,7 +84,6 @@ def log_retrieval_trace(
         "searches": [
             {
                 "query_index": trace.query_index,
-                "query": trace.query,
                 "vector_candidates": trace.vector_candidates,
                 "keyword_candidates": trace.keyword_candidates,
                 "fused": trace.fused,

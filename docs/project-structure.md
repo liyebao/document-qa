@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v2.1 |
+| 文档版本 | v2.2 |
 | 适用项目 | 面向个人多文件资料的知识库问答系统 |
 | 关联文档 | `docs/PRD.md`、`docs/system-design.md`、`docs/archive/project-plan.md`、`docs/model-compatibility.md` |
 | 文档作用 | 规定仓库目录、文件落位、命名和禁止事项，作为开发与代码评审的检查依据 |
@@ -195,6 +195,8 @@ docs/
 ```text
 evaluation/
 ├─ dataset.example.jsonl          # 脱敏的问答/证据样例格式
+├─ samples/                       # 7 种格式的星舟计划合成资料
+├─ multiformat.example.jsonl      # 与 samples 配套的 8 道题
 ├─ run_evaluation.py              # 通过 API 运行问题集
 ├─ analyze_traces.py              # 从 retrieval_trace 计算 Recall@K/MRR
 ├─ metrics.py                     # Recall@K、MRR、引用与拒答统计

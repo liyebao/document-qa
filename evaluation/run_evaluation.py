@@ -68,6 +68,7 @@ def run_case(client: httpx.Client, collection_id: str, case: dict) -> dict:
         "expected_files": case.get("expected_files", []),
         "expected_chunk_ids": case.get("expected_chunk_ids", []),
         "conversation_id": None,
+        "ranking_available": False,
     }
     try:
         conversation = client.post(
@@ -85,7 +86,7 @@ def run_case(client: httpx.Client, collection_id: str, case: dict) -> dict:
         answer.raise_for_status()
         assistant = answer.json()["assistant_message"]
         trace = assistant.get("retrieval_trace") or {}
-        if not trace.get("ranking"):
+        if not isinstance(trace.get("ranking"), list):
             # 老消息或接口裁剪时不带排名：补一次详情请求。
             detail = client.get(f"/api/conversations/{conversation_id}")
             if detail.status_code == 200:
@@ -107,6 +108,8 @@ def run_case(client: httpx.Client, collection_id: str, case: dict) -> dict:
                     }
                     for citation in assistant["citations"]
                 ],
+                "ranking_available": isinstance(trace.get("ranking"), list),
+                "ranking_source": "api" if isinstance(trace.get("ranking"), list) else None,
                 "retrieved_chunk_ids": chunk_ids,
                 "retrieved_documents": documents,
                 "retrieval_trace": {
@@ -159,7 +162,7 @@ def write_report(records: list[dict], dataset: Path, base_url: str) -> Path:
         f"- 运行时间：{payload['run_at']}",
         f"- 后端地址：{base_url}",
         f"- 数据集：{dataset}",
-        "- 检索排名来源：接口 retrieval_trace.ranking",
+        "- 检索排名优先使用接口结果，缺失时回退到日志。无排名的题不计入检索指标。",
         "",
         "## 分组汇总（仅本次实际运行）",
         "",
@@ -196,17 +199,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="运行离线问答评测")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--collection-id", required=True)
-    parser.add_argument("--dataset", type=Path, default=Path("evaluation/dataset.example.jsonl"))
+    parser.add_argument("--dataset", type=Path, default=Path(__file__).with_name("dataset.example.jsonl"))
     parser.add_argument(
         "--log",
         type=Path,
-        default=Path("logs/backend.log"),
+        default=Path(__file__).resolve().parents[1] / "logs" / "backend.log",
         help="可选：接口没带排名时回退解析的后端日志",
     )
     parser.add_argument("--no-log", action="store_true", help="完全不读日志，只依赖接口")
     args = parser.parse_args()
 
     dataset = load_dataset(args.dataset)
+    if not dataset:
+        parser.error("数据集为空，未执行评测")
     # 不复用连接：uvicorn 默认 5 秒空闲就关连接，逐题跑评测时两次请求之间的间隔
     # 常超过这个值，复用旧连接会得到 "Server disconnected without sending a response"。
     limits = httpx.Limits(max_keepalive_connections=0, max_connections=4)
@@ -218,17 +223,20 @@ def main() -> None:
                 record = run_case(client, args.collection_id, case)  # 单次重连重试
             records.append(record)
 
-    missing = [record for record in records if not record.get("retrieved_chunk_ids")]
+    missing = [record for record in records if not record["ranking_available"]]
     if missing and not args.no_log and args.log.exists():
-        trace_missing = attach_retrieval(records, load_traces(args.log))
+        trace_missing = attach_retrieval(missing, load_traces(args.log))
         if trace_missing:
-            print(f"警告：{trace_missing}/{len(records)} 条记录没有检索排名，召回类指标不可用")
+            print(f"警告：{trace_missing}/{len(records)} 条记录缺少排名，已从检索指标中排除")
     elif missing:
         print(f"警告：{len(missing)}/{len(records)} 条记录没有检索排名，相关指标会按缺失处理")
 
     report_path = write_report(records, args.dataset, args.base_url)
     print(f"已写入评测报告：{report_path}")
-    print(json.dumps(_group_summary(records), ensure_ascii=False, indent=2))
+    groups = _group_summary(records)
+    print(json.dumps(groups, ensure_ascii=False, indent=2))
+    if groups["all"]["failed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

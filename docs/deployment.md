@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v2.1 |
+| 文档版本 | v2.2 |
 | 适用范围 | 本地开发、答辩演示、Docker Compose 运行与无 Docker 的本机/云数据库运行 |
 
 ## 1. 环境要求
@@ -30,7 +30,7 @@ python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decod
 
 其余可调参数：`UPLOAD_DIR`、`LOG_DIR`、`MAX_UPLOAD_MB`、`CORS_ORIGINS`、`RETRIEVAL_CANDIDATES`、`RETRIEVAL_TOP_K`、`RETRIEVAL_MIN_SCORE`、`RRF_K`、`NEIGHBOR_CONTEXT_ENABLED`、`NEIGHBOR_CONTEXT_CHARS`、`NEIGHBOR_CONTEXT_TOTAL_CHARS`、`NEIGHBOR_CONTEXT_SPAN`、`QUERY_VARIANTS_ENABLED`、`QUERY_VARIANTS_MAX`、`REFERENCE_FILL_ENABLED`、`REFERENCE_FILL_MAX_CHUNKS`、`REFERENCE_FILL_MAX_CHARS`、`REFERENCE_FILL_CONTINUATION_SPAN`、`FULL_SCAN_MAX_CHUNKS`、`FULL_SCAN_MAX_CHARS`、`AGENT_MAX_TOOL_ROUNDS`、`AGENT_MAX_TOOL_CALLS`、`CHUNK_TARGET_TOKENS`、`CHUNK_MIN_TOKENS`、`CHUNK_OVERLAP_TOKENS`、`MODEL_HTTP_TIMEOUT`、`EMBEDDING_BATCH_SIZE`、`RATE_LIMIT_ASK_PER_MINUTE`、`RATE_LIMIT_UPLOAD_PER_MINUTE`、`RATE_LIMIT_REINDEX_PER_MINUTE`、`RATE_LIMIT_SETTINGS_PER_MINUTE`。
 
-后端会把结构化检索轨迹同时写入控制台和 `logs/backend.log`（5 MB 轮转，保留 3 份），`LOG_DIR` 可改目录；容器内由 Compose 固定为 `/app/logs` 并挂载到宿主 `./logs`。评测脚本依赖该日志补齐 Recall@K/MRR，不要把目录设为不可写。
+后端会把结构化检索轨迹同时写入控制台和 `logs/backend.log`（5 MB 轮转，保留 3 份），`LOG_DIR` 可改目录；容器内由 Compose 固定为 `/app/logs` 并挂载到宿主 `./logs`。接口缺少排名时，评测脚本可从该日志补齐检索指标。
 
 `CREDENTIAL_ENCRYPTION_KEY` 必须与数据库密文分开保管。限流为单进程内存计数，多 worker/多实例部署时需要替换为 Redis 等共享存储。
 

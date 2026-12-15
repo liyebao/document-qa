@@ -1228,3 +1228,29 @@ def test_failed_document_can_be_retried_to_ready(
     ).json()
     assert documents[0]["status"] == "ready"
     assert documents[0]["progress"] == 100
+
+
+@pytest.mark.parametrize("suffix", ["", "/stream"])
+@pytest.mark.parametrize("configured", [False, True])
+def test_question_setup_errors_have_one_failed_reply(client, suffix, configured, monkeypatch):
+    collection = _create_collection(client, {})
+    if configured:
+        _save_provider(client, {})
+    conv = client.post(f"/api/collections/{collection['id']}/conversations", json={}).json()
+    url = f"/api/conversations/{conv['id']}"
+    payload = {"content": "请分别比较两份预算"}
+    if configured:
+        payload["document_ids"] = [str(uuid.uuid4())]
+
+    def no_planning(*args):
+        pytest.fail("无效范围不应发送给模型")
+
+    monkeypatch.setattr("app.services.answering.plan_queries", no_planning)
+    result = client.post(f"{url}/messages{suffix}", json=payload)
+    assert result.status_code == (200 if suffix else 422)
+    assert ("INVALID_DOCUMENT_SCOPE" if configured else "MODEL_NOT_CONFIGURED") in result.text
+    messages = client.get(url).json()["messages"]
+    assert [(m["role"], m["status"]) for m in messages] == [
+        ("user", "completed"), ("assistant", "failed")
+    ]
+    assert ("检索范围" if configured else "模型设置") in messages[1]["content"]

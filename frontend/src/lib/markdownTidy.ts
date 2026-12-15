@@ -53,11 +53,37 @@ function tidyEmphasis(text: string): string {
   });
 }
 
+// 代码中的下标、缩进、选项和注释必须保留原样，包括尚未闭合的流式代码块。
+const CODE =
+  /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)/gm;
+
+export function transformProse(
+  text: string,
+  transform: (value: string) => string,
+): string {
+  const blocks: string[] = [];
+  const prose = text
+    .split("\0")
+    .join("")
+    .replace(CODE, (code) => {
+      blocks.push(code);
+      return "\0" + (blocks.length - 1) + "\0";
+    });
+  return transform(prose)
+    .split("\0")
+    .map((part, i) => (i % 2 ? blocks[Number(part)] : part))
+    .join("");
+}
+
 export function tidyMarkdown(text: string): string {
+  return transformProse(text, tidyProse);
+}
+
+function tidyProse(text: string): string {
   let output = tidyEmphasis(text);
   // `#标题` / `-列表` 缺空格时不会被识别成标题和列表。
   output = output.replace(/^(#{1,6})(?=[^\s#])/gm, "$1 ");
-  output = output.replace(/^( *)([-+])(?=[^\s])/gm, "$1$2 ");
-  output = output.replace(/^( *)\*(?=[^*\s])/gm, "$1* ");
+  output = output.replace(/^( *)([-+])(?=[^\s\d+-])/gm, "$1$2 ");
+  output = output.replace(/^( *)\*(?=[^*\s])(?![^*\n]+\*)/gm, "$1* ");
   return output;
 }

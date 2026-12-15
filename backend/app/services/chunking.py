@@ -145,7 +145,9 @@ def _breadcrumb(
     if heading_path:
         parts.append(f"【章节】{heading_path}")
     if pages:
-        parts.append(f"【位置】第 {pages[0]} 页")
+        start, end = min(pages), max(pages)
+        label = str(start) if start == end else f"{start}–{end}"
+        parts.append(f"【位置】第 {label} 页")
     return "｜".join(parts)
 
 
@@ -200,7 +202,7 @@ def _make_chunk(
         breadcrumb = _breadcrumb(
             document_title,
             heading_path,
-            [min(pages)] if pages else [],
+            pages,
         )
         # search_text 只用于检索；text 保持原文，引用快照与答案都以它为准。
         search_text = f"{breadcrumb}\n{text}" if breadcrumb else text
@@ -268,9 +270,22 @@ def chunk_blocks(
             structural_change = heading_changed and _structural_key(
                 block.heading_path
             ) != _structural_key(buffer[-1].heading_path)
+            # 完整段落在页末结束时就地切分，避免引用带上无关页。
+            # 跨页断句仍保留上下文，同标题的幻灯片也按页分开。
+            previous = buffer[-1]
+            page_break = (
+                previous.page is not None
+                and block.page is not None
+                and previous.page != block.page
+                and (
+                    heading_threshold <= 0
+                    or previous.kind == "table"
+                    or previous.text.endswith(("。", "！", "？", ".", "!", "?"))
+                )
+            )
             # 幻灯片等按页组织的资料（阈值 0）任何标题变化都切；法律条文这类长文本
             # 只在条/章级变化时切，分项不切，保证同一条落在同一块里。
-            if (
+            if page_break or (
                 heading_changed
                 and _buffer_tokens(buffer) >= heading_threshold
                 and (structural_change or heading_threshold <= 0)

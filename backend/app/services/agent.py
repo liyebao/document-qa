@@ -249,6 +249,8 @@ class DocumentQAAgent:
         self._ranked_lists: list[list[uuid.UUID]] = []
         # 关键词路排名靠前的片段：噪声过滤不能把这些文档一起丢掉。
         self._keyword_top: set[uuid.UUID] = set()
+        # 每个原始子问题只取首次检索的首选，工具扩展和同义改写不能抢占名额。
+        self._query_leaders: dict[int, uuid.UUID] = {}
         self._chunks: dict[uuid.UUID, tuple[Chunk, Document]] = {}
         self._chunk_queries: dict[uuid.UUID, set[int]] = {}
         # 判证结果按片段累积，多轮选择时只对新增候选调用模型。
@@ -396,6 +398,8 @@ class DocumentQAAgent:
         )
         self._ranked_lists.extend([vector_candidates, keyword_candidates])
         self._chunks.update(loaded)
+        if query_index >= 0 and fused and fused[0][0] in loaded:
+            self._query_leaders.setdefault(query_index, fused[0][0])
         for chunk_id in {*vector_candidates, *keyword_candidates}:
             self._chunk_queries.setdefault(chunk_id, set()).add(query_index)
 
@@ -475,7 +479,12 @@ class DocumentQAAgent:
                 # 判证一条都没保留时如实回答"资料里没有"。
                 candidates = []
             # keep_if_rejected：总结类问题判证容易全否，保留 RRF 顺序交给模型判断。
-            candidates = self._apply_diversity(candidates)
+            # 各子问题的最佳结果可能高度相似（如两期预算）。先保留它们，
+            # 再让 MMR 补足其余位置。不恢复已被过滤掉的项，也不覆盖精排决策。
+            leaders = ()
+            if reranked is None and len(self._query_leaders) > 1:
+                leaders = tuple(self._query_leaders[i] for i in sorted(self._query_leaders))
+            candidates = self._apply_diversity(candidates, leaders)
 
         evidence: list[EvidenceItem] = []
         seen_fingerprints: dict[str, EvidenceItem] = {}
@@ -583,7 +592,8 @@ class DocumentQAAgent:
         return kept or candidates
 
     def _apply_diversity(
-        self, candidates: list[tuple[uuid.UUID, float]]
+        self, candidates: list[tuple[uuid.UUID, float]],
+        leaders: tuple[uuid.UUID, ...] = (),
     ) -> list[tuple[uuid.UUID, float]]:
         """MMR 多样性选择；候选文件不足时按原分数回补，不会让上下文变短。"""
         settings = get_settings()
@@ -604,6 +614,7 @@ class DocumentQAAgent:
             limit=settings.retrieval_top_k,
             lambda_=settings.mmr_lambda,
             max_per_document=settings.mmr_max_per_document,
+            leaders=leaders,
         )
         original = [chunk_id for chunk_id, _ in candidates[: len(selected)]]
         self.diversity_applied = [chunk_id for chunk_id, _ in selected] != original

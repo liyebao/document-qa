@@ -1,0 +1,8 @@
+{"question": "星舟计划一期和二期的预算分别是多少？", "expected_files": ["一期.md", "二期.txt"], "expected_points": ["128", "236"], "expected_refusal": false, "category": "跨文件比较"}
+{"question": "星舟计划的交接负责人是谁？", "expected_files": ["交接.docx"], "expected_points": ["林晓帆"], "expected_refusal": false, "category": "负责人"}
+{"question": "星舟计划上机演练地点在哪里？", "expected_files": ["培训.pptx"], "expected_points": ["紫竹楼405室"], "expected_refusal": false, "category": "幻灯片定位"}
+{"question": "货架HX-71的库存数量是多少？", "expected_files": ["库存.csv"], "expected_points": ["83"], "expected_refusal": false, "category": "库存编号"}
+{"question": "星舟计划的归档编号是什么？", "expected_files": ["归档.pdf"], "expected_points": ["ZX-804"], "expected_refusal": false, "category": "文档编号"}
+{"question": "星舟温控仪采购数量和单价分别是多少？", "expected_files": ["采购.xlsx"], "expected_points": ["17", "680"], "expected_refusal": false, "category": "表格查询"}
+{"question": "星舟计划的首席设计师是谁？", "expected_files": [], "expected_points": [], "expected_refusal": true, "category": "无答案"}
+{"question": "星舟计划一期预算和首席设计师分别是什么？", "expected_files": ["一期.md"], "expected_points": ["128"], "expected_refusal": false, "category": "部分有答案"}

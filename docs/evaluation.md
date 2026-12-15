@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.2 |
-| 状态 | 评测脚本、Recall@K/MRR 轨迹分析与示例数据集已建立；日志自动落盘，报告可自动补齐检索指标；尚未在真实资料上运行，不提供任何效果结论 |
+| 文档版本 | v1.3 |
+| 状态 | 已用 7 种格式的合成文件跑通上传、检索和真实模型问答。结果仅适用于该组样本。 |
 
 ## 1. 评测集格式
 
@@ -25,13 +25,15 @@
 
 实现见 `evaluation/metrics.py`：
 
-- **拒答准确性**：有答案问题未拒绝、无答案问题正确拒绝的比例。
+- **拒答准确性**：优先按接口状态判断是否应答。请求出错、状态为 failed 或空回答均计入失败和拒答判断错误。
 - **引用存在率**：预期可回答的问题中，至少返回一条引用的比例。
+- **引用文件完全匹配率**（`citation_file_exact_match`）按题比较去重后的引用文件与预期文件，漏引、多引均扣分。无文件标注的可答题跳过，预期拒答且没有标注文件的题应无引用。仍需核对具体段落是否支撑结论。
 - **答案要点命中率**：预期要点字符串出现在回答中的比例；仅作为人工核对前的粗略指标。
-- **Recall@5 / Recall@10**：轨迹融合排名前 K 个文件中是否至少命中一个 `expected_files`，按文件计算；同时支持 `expected_chunk_ids` 的片段级指标。
+- **Recall@5 / Recall@10**：每题取前 K 项覆盖的不同标注项数除以该题标注总数，再对有标注且有排名的题求均值。文件和片段分别计算。
+- **Hit@K** 沿用旧报告中命中任一标注项即得 1 分的算法。例如，预期两份文件只召回一份，Hit 为 1，Recall 为 0.5。
 - **MRR**：第一个命中文件/片段的排名倒数；没有命中记 0。
 - **人工核对项**：引用是否指向真实片段和正确页码/章节、结论是否被引用支持、冲突资料是否分别展示。
-- Recall@K/MRR 由 `analyze_traces.py` 基于实际轨迹计算；尚未在真实资料上统计，不能把未统计的指标写成结果。
+- 接口明确返回空排名时，标注题召回计 0。无排名且无法从日志补齐时，计入 `missing_rankings`，排除出检索指标。无可计算样本的指标显示 `None`。
 
 ## 3. 检索轨迹日志
 
@@ -47,9 +49,9 @@
 - 计数类问题的全文补证条数（`full_scan_chunks`）与按编号补证条数（`reference_chunks`，含其它文件的同一编号、同一文件里被分页切开的后续片段）；后者用于核对「资料里明明有这条，回答却说无法确认」的情况
 - 检索耗时、回答耗时、回答状态（`completed`、`insufficient`、`failed`）与错误码
 
-轨迹不记录资料正文、用户问题和 API Key，但会记录文件名和 chunk/document ID；如果文件名本身敏感，请在脱敏后的资料集上评测。
+后端检索日志保留文件名和片段 ID，省略问题原文、检索词、资料正文及 API Key。会话详情和评测报告仍包含查询词，分享前请脱敏。
 
-后端启动时会同时写入控制台和 `logs/backend.log`（5 MB 轮转、保留 3 份），容器内通过 `LOG_DIR=/app/logs` 挂载到宿主 `./logs`。`run_evaluation.py` 默认读取该日志，按 `conversation_id` 自动把报告中的题目与轨迹关联，补齐文件级/片段级 Recall 与 MRR；日志不存在时只输出提示，不会伪造指标。也可以对已有报告单独重算：
+后端启动时会同时写入控制台和 `logs/backend.log`（5 MB 轮转、保留 3 份），容器内通过 `LOG_DIR=/app/logs` 挂载到宿主 `./logs`。`run_evaluation.py` 优先读取接口的 `retrieval_trace.ranking`。仅在排名缺失时，按 `conversation_id` 读取日志中最近一次检索记录，过滤扩展检索。指定 `--no-log` 可禁用回退。也可以对已有报告单独重算。
 
 ```powershell
 backend\.venv\Scripts\python evaluation\analyze_traces.py `
@@ -70,7 +72,26 @@ cd backend
   --dataset ..\evaluation\dataset.example.jsonl
 ```
 
-脚本会为每道题创建独立会话，记录 `conversation_id`、实际回答、状态、引用以及 `expected_files` / `expected_chunk_ids`，输出到 `evaluation/reports/<时间>-api-<数据集>.json` 与同名 `.md`。随后用 `analyze_traces.py` 计算检索指标。
+脚本会为每道题创建独立会话，记录 `conversation_id`、实际回答、状态、引用以及 `expected_files` / `expected_chunk_ids`，输出到 `evaluation/reports/<时间>-api-<数据集>.json` 与同名 `.md`。报告已包含检索指标。空数据集退出码为 2，运行失败会先保存报告再以 1 退出。正常执行只代表完成评测，仍需核对指标。
+
+固定题库脚本 `run_regression.py` 会分别统计执行、跳过和失败的题数。全部通过返回 0，有失败返回 1，没有匹配题或存在跳过且没有失败返回 2。
+
+### 多格式复测
+
+新建空资料集，上传 [samples](../evaluation/samples/) 中的全部 7 份文件，等状态均为 ready 后，在仓库根目录执行以下命令。替换资料集 UUID 和本机端口。运行会调用所配置的模型。
+
+```powershell
+backend\.venv\Scripts\python -X utf8 evaluation\run_evaluation.py `
+  --base-url http://127.0.0.1:8002 `
+  --collection-id <资料集 UUID> `
+  --dataset evaluation\multiformat.example.jsonl
+```
+
+重点检查一期与二期预算是否各有来源、PDF 归档编号能否定位到第 2 页，以及“预算和首席设计师”是否只为预算附上依据。切片规则只在解析入库时应用，旧片段仅重算向量不会改变页码。
+
+2026-12-15 在隔离资料集上使用 Ollama 的 `bge-m3:latest`、`deepseek-flash` 和混合检索，重排为 auto，未配置独立重排模型。7 份文件全部入库，8 道题中 7 道有全部或部分答案，1 道需拒答。最后一次运行中，7 道可答题均命中预期要点，文件级 Recall@5 为 1.0，8 道题的引用文件集合均符合预期，拒答题没有引用。上一轮虽然 7 道可答题均有引用，但部分可答题多引了 4 份文件，按文件集合核对只有 7/8 匹配。
+
+这组题用于复现已知问题，未做片段 ID 标注，也没有覆盖扫描件、长文档或大规模资料集。不能据此估计真实业务准确率。
 
 ## 5. 问法鲁棒性评测
 

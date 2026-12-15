@@ -1,6 +1,7 @@
 /** 单元测试：Markdown 清洗。 */
 
 import { describe, expect, it } from "vitest";
+import { toCitationLinks } from "./citationMarkdown";
 import { tidyMarkdown } from "./markdownTidy";
 
 describe("markdown tidy", () => {
@@ -44,4 +45,13 @@ describe("markdown tidy", () => {
       "## 标题\n\n- 项目一\n- 项目二\n\n| 环节 | 产物 |\n|---|---|\n| 0 | 文件 |";
     expect(tidyMarkdown(source)).toBe(source);
   });
+});
+
+it("preserves code, signed numbers and valid italics while linking prose citations", () => {
+  const code =
+    "用 `data[1]` 取值。\n```py\n#注释\n    value = data[0]\n```\n-42\n+86\n*说明*";
+  expect(toCitationLinks(tidyMarkdown(code + "\n原文[1]"))).toBe(
+    code + "\n原文[1](cite:1)",
+  );
+  expect(toCitationLinks(tidyMarkdown("~~~sh\n--flag [2]"))).toBe("~~~sh\n--flag [2]");
 });
